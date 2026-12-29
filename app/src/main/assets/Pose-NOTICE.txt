@@ -1,0 +1,14 @@
+This distribution includes the following unmodified Apache License 2.0 components.
+The complete license is in Apache-2.0.txt. Additional LiteRT notices are in LiteRT-LICENSE.txt.
+
+MoveNet SinglePose Lightning float16 (v1), Google, 2021
+https://www.kaggle.com/models/google/movenet/tfLite/singlepose-lightning-tflite-float16/1
+Original filename 4.tflite, packaged as movenet.tflite
+SHA256 0fac2226112d0371903ca86e3853cec24ef603a0b2f96f589b180f0ebdd135ab
+
+LiteRT 1.4.1 and LiteRT API 1.4.1, Google AI Edge Authors
+https://github.com/google-ai-edge/LiteRT
+https://dl.google.com/dl/android/maven2/com/google/ai/edge/litert/litert/1.4.1/litert-1.4.1.aar
+SHA256 815ef39f7d40f579adda1c7bcb7ce090685fb286777ffd8283f33202f67da1b4
+https://dl.google.com/dl/android/maven2/com/google/ai/edge/litert/litert-api/1.4.1/litert-api-1.4.1.aar
+SHA256 ce5f6cc1924f0b9eb0fc339e0d3a3e6c9d041b9deb5e99f800fd6a42150f1875

@@ -1,0 +1,67 @@
+split,source,marker_ms,reference,v0.13_pose_label,v0.14_pose_label
+calibration,40800361.mp4,2860,cross-bat,cut or pull,cut or pull
+calibration,40800361.mp4,6520,cross-bat,cut or pull,cut or pull
+calibration,40800361.mp4,11000,cross-bat,cut or pull,cut or pull
+calibration,40800361.mp4,15480,cross-bat,cut or pull,cut or pull
+calibration,40800361.mp4,20600,cross-bat,cut or pull,cut or pull
+calibration,40800361.mp4,23100,cross-bat,cut or pull,cut or pull
+calibration,40800361.mp4,25150,cross-bat,cut or pull,cut or pull
+calibration,40800361.mp4,3850,reset,cut or pull,abstain
+calibration,40800361.mp4,7540,reset,cut or pull,abstain
+calibration,40800361.mp4,12050,reset,abstain,abstain
+calibration,40800361.mp4,16460,reset,abstain,abstain
+calibration,40800361.mp4,21700,reset,abstain,abstain
+calibration,40800361.mp4,24130,reset,abstain,abstain
+calibration,40800361.mp4,26150,reset,abstain,abstain
+later,40800361.mp4,27500,cross-bat,abstain,abstain
+later,40800361.mp4,30350,cross-bat,cut or pull,cut or pull
+later,40800361.mp4,33300,cross-bat,cut or pull,cut or pull
+later,40800361.mp4,35750,cross-bat,abstain,abstain
+later,40800361.mp4,37650,cross-bat,cut or pull,cut or pull
+later,40800361.mp4,40000,cross-bat,cut or pull,cut or pull
+later,40800361.mp4,28500,reset,abstain,abstain
+later,40800361.mp4,31350,reset,cut or pull,cut or pull
+later,40800361.mp4,34300,reset,abstain,abstain
+later,40800361.mp4,36750,reset,abstain,abstain
+later,40800361.mp4,38650,reset,abstain,abstain
+later,40800361.mp4,41000,reset,cut or pull,cut or pull
+calibration,40799662.mp4,2860,cross-bat,cut or pull,cut or pull
+calibration,40799662.mp4,6580,cross-bat,abstain,abstain
+calibration,40799662.mp4,10760,cross-bat,abstain,abstain
+calibration,40799662.mp4,14000,cross-bat,cut or pull,cut or pull
+calibration,40799662.mp4,20570,cross-bat,cut or pull,cut or pull
+calibration,40799662.mp4,22480,cross-bat,cut or pull,cut or pull
+calibration,40799662.mp4,25100,cross-bat,cut or pull,cut or pull
+calibration,40799662.mp4,3850,reset,abstain,abstain
+calibration,40799662.mp4,7560,reset,abstain,abstain
+calibration,40799662.mp4,11650,reset,abstain,abstain
+calibration,40799662.mp4,15000,reset,abstain,abstain
+calibration,40799662.mp4,21640,reset,cut or pull,abstain
+calibration,40799662.mp4,23640,reset,abstain,abstain
+calibration,40799662.mp4,26120,reset,abstain,abstain
+later,40799662.mp4,27400,cross-bat,abstain,abstain
+later,40799662.mp4,29850,cross-bat,cut or pull,cut or pull
+later,40799662.mp4,32200,cross-bat,abstain,abstain
+later,40799662.mp4,34900,cross-bat,cut or pull,cut or pull
+later,40799662.mp4,37150,cross-bat,cut or pull,cut or pull
+later,40799662.mp4,39400,cross-bat,abstain,abstain
+later,40799662.mp4,41900,cross-bat,abstain,abstain
+later,40799662.mp4,44100,cross-bat,abstain,abstain
+later,40799662.mp4,45700,cross-bat,cut or pull,cut or pull
+later,40799662.mp4,28400,reset,abstain,abstain
+later,40799662.mp4,30850,reset,abstain,abstain
+later,40799662.mp4,33200,reset,abstain,abstain
+later,40799662.mp4,35900,reset,abstain,abstain
+later,40799662.mp4,38150,reset,abstain,abstain
+later,40799662.mp4,40400,reset,abstain,abstain
+later,40799662.mp4,42900,reset,abstain,abstain
+later,40799662.mp4,45100,reset,abstain,abstain
+later,40799662.mp4,46700,reset,abstain,abstain
+new,32928952.mp4,3700,swing,abstain,abstain
+new,32928952.mp4,1500,guard,abstain,abstain
+match,acabashi-cover-drives.webm,2660,drive,abstain,abstain
+match,acabashi-cover-drives.webm,18080,drive,abstain,abstain
+match,acabashi-pull-four.webm,3940,pull,abstain,abstain
+match,acabashi-pull-soft.webm,4240,pull,abstain,abstain
+match,acabashi-defensive.webm,2480,defense,drive,drive
+match,acabashi-straight-drive.webm,2350,drive,abstain,abstain

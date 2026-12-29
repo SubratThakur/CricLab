@@ -1,0 +1,11 @@
+# Visually marked movements and separated guards; broad swing labels are not coach-verified shot names.
+# Filenames and crops refer to the original-resolution Pexels videos. Times are milliseconds.
+>40800361.mp4 1140 450 1440
+later swing 27750 30350 33330 35600 37700 39900 41930
+later guard 29200 31800 34600
+>40799662.mp4 1140 450 1440
+later swing 27300 29980 32900 35010 37330 40250 42270 45720
+later guard 28650 31450 36350 38800 43550 44000
+>32928952.mp4 0 760 1080
+separate swing 3700
+separate guard 1500

@@ -1,0 +1,26 @@
+# >file x y square_side followed by split, reference and milliseconds
+>40800361.mp4 1140 450 1440
+calibration cross-bat 2860 6520 11000 15480 20600 23100 25150
+calibration reset 3850 7540 12050 16460 21700 24130 26150
+later cross-bat 27500 30350 33300 35750 37650 40000
+later reset 28500 31350 34300 36750 38650 41000
+>40799662.mp4 1140 450 1440
+calibration cross-bat 2860 6580 10760 14000 20570 22480 25100
+calibration reset 3850 7560 11650 15000 21640 23640 26120
+later cross-bat 27400 29850 32200 34900 37150 39400 41900 44100 45700
+later reset 28400 30850 33200 35900 38150 40400 42900 45100 46700
+>32928952.mp4 0 760 1080
+new swing 3700
+new guard 1500
+>acabashi-cover-drives.webm 300 260 420
+match drive 2660
+>acabashi-cover-drives.webm 250 70 425
+match drive 18080
+>acabashi-pull-four.webm 315 80 620
+match pull 3940
+>acabashi-pull-soft.webm 1210 190 650
+match pull 4240
+>acabashi-defensive.webm 530 70 980
+match defense 2480
+>acabashi-straight-drive.webm 110 110 970
+match drive 2350
