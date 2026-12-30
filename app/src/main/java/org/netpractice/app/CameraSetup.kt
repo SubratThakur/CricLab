@@ -10,8 +10,9 @@ import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.ScrollView
 import android.widget.TextView
+import java.util.Locale
 
-internal fun cameraSetup(activity: Activity, first: Boolean, active: Boolean, selected: Int,
+internal fun cameraSetup(activity: Activity, store: SessionStore, first: Boolean, active: Boolean, selected: Int,
                          motion: Boolean, save: (Int, Boolean) -> Unit) {
     val rates = runCatching { CameraChoices.supportedFps(activity) }.getOrDefault(emptyList()).distinct().sortedDescending()
     val choices = rates.ifEmpty { listOf(30) }
@@ -28,8 +29,9 @@ internal fun cameraSetup(activity: Activity, first: Boolean, active: Boolean, se
         setPadding(0, (10 * density).toInt(), 0, (14 * density).toInt())
     })
     note(if (rates.isEmpty()) "Camera capabilities unavailable. Try standard capture or check Settings after granting camera access."
-        else "Best for fast shots comes first. Higher rates use more storage, light and battery.")
-    val group = RadioGroup(activity)
+        else if (choices.size == 1) "This phone offers one capture rate for the rear camera."
+        else "Use 30 fps in low light. Faster rates show more detail in bright light and use more storage and battery.")
+    val group = RadioGroup(activity).apply { orientation = RadioGroup.VERTICAL }
     val initial = selected.takeIf { it in choices } ?: choices.first()
     for (fps in choices) {
         val option = RadioButton(activity).apply {
@@ -38,26 +40,38 @@ internal fun cameraSetup(activity: Activity, first: Boolean, active: Boolean, se
             text = if (rates.isEmpty()) "Standard · up to 30 fps" else
                 runCatching { CameraChoices.describe(activity,fps) }.getOrDefault("$fps fps")
         }
-        group.addView(option, RadioGroup.LayoutParams(-1,-2))
+        group.addView(option, RadioGroup.LayoutParams(-1,-2).apply {
+            if (group.childCount > 0) topMargin = (8 * activity.resources.displayMetrics.density).toInt()
+        })
         if (fps == initial) group.check(option.id)
     }
     panel.addView(group)
     val monitor = CheckBox(activity).apply {
-        text = "Warn if the camera moves"
+        text = "Refit the view when the camera moves"
         minHeight = (48 * resources.displayMetrics.density).toInt()
         isChecked = motion
     }
     panel.addView(monitor)
-    note("Only supported capture modes are offered. Actual speed may fall back. " +
-        if (active) "Pause and resume to apply a new frame rate." else "Change this anytime in Settings.")
-    panel.addView(android.widget.Button(activity).apply {
-        text = "Camera guide"
-        setOnClickListener { cameraGuide(activity) }
-    })
-    val dialog = AlertDialog.Builder(activity).setTitle(if (first) "Set up your camera" else "Camera settings")
+    note("Zoom is set from the live preview. Small shakes and follow-through movements are ignored. Turn this off to keep the initial framing.")
+    note(if (active) "Pause and resume to apply a new frame rate."
+        else "The camera may use a lower frame rate if needed. You can change this in Settings.")
+    val tools = LinearLayout(activity).apply { orientation = LinearLayout.HORIZONTAL }
+    fun option(name: String, action: () -> Unit) {
+        tools.addView(android.widget.Button(activity).apply {
+            text = name
+            isAllCaps = false
+            minHeight = (52 * resources.displayMetrics.density).toInt()
+            setOnClickListener { action() }
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+    }
+    option("Camera guide") { cameraGuide(activity) }
+    if (!first) option("Storage") { openStorage(activity, store) }
+    panel.addView(tools)
+    val dialog = AlertDialog.Builder(activity).setTitle(if (first) "Set up your camera" else "Settings")
         .setView(ScrollView(activity).apply { addView(panel) })
         .setPositiveButton(if (first) "Continue" else "Save") { _, _ ->
-            save(choices[group.indexOfChild(group.findViewById(group.checkedRadioButtonId))],monitor.isChecked)
+            val index = group.indexOfChild(group.findViewById(group.checkedRadioButtonId))
+            save(choices.getOrElse(index) { initial }, monitor.isChecked)
         }
     if (!first) dialog.setNegativeButton("Cancel",null)
     dialog.setCancelable(!first).show()
@@ -85,11 +99,24 @@ internal fun cameraGuide(activity: Activity) {
         })
     }
     section("1   Choose the view", "For ball tracking and virtual scoring, mount the phone level behind the bowler, facing the striker’s stumps. Keep it protected outside the playing area. For hip movement, use a side view with both feet visible.")
-    section("2   Frame the batter", "Include shoes, head and the full bat swing. Keep other players clear of the frame. Use 30 fps in dim light or try 60–120 fps in bright light.")
-    section("3   Set the scale", "Start the session and tap Wicket. Mark the two outer stump bases and the top of the middle stump. Use the actual striker’s wicket for speed estimates. Re-align if the camera moves.")
+    section("2   Frame the batter", "Include shoes, head and the full bat swing. Keep other players clear of the frame. For handheld filming, use 30 fps and hold the phone steady through the follow-through. Higher rates may have less stabilization.")
+    section("3   Check the framing", "Hold the phone steady. Zoom adjusts to the batter or stumps. After moving the phone, wait for Ready. Tap Options → Refit camera view to check again. Wicket is optional and sets the scale for ball tracking.")
     section("4   Check the first ball", "Choose the correct ball colour. In Automatic, wait for Stance ready before the delivery. Check the clip count after the follow-through. Tap Mark ball at contact as backup.")
     section("5   Finish to analyse", "Clips save as you play. Finish starts local analysis and review. You can begin another session while results are pending.")
     AlertDialog.Builder(activity).setTitle("Camera guide")
         .setView(ScrollView(activity).apply { addView(panel) })
         .setPositiveButton("Got it",null).show()
+}
+
+private fun openStorage(activity: Activity, store: SessionStore) {
+    val sessions = store.sessions()
+    val files = sessions.flatMap { it.clips + it.excluded }
+    val fullBytes = sessions.sumOf { item -> item.directory?.sessionVideos()?.sumOf { it.length() } ?: 0L }
+    val space = storageEstimate(files,store.root.usableSpace)
+    fun size(bytes: Long) = String.format(Locale.getDefault(),"%.1f MiB",bytes / 1048576.0)
+    AlertDialog.Builder(activity).setTitle("On this phone")
+        .setMessage("${size(space.available)} free · about ${space.estimatedClips} more clips\n" +
+            (if (space.sampled) "Based on your median clip size." else "Estimated at 6 MiB per clip.") +
+            " Actual sizes vary.\n\nFavourites  ·  ${size(space.protectedBytes)}\nOther clips  ·  ${size(space.reclaimable)}\nFull recordings  ·  ${size(fullBytes)}\n\nUse Manage to remove full recordings and logs separately from ball clips. Removing clips keeps scores and protects favourites.")
+        .setPositiveButton("Close",null).show()
 }

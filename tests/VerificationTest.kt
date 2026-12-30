@@ -84,17 +84,22 @@ fun main() {
     } finally { root.deleteRecursively() }
 
     val detector = MountCheck()
+    var clockMs = 0L
+    fun changed(frame: IntArray): Boolean {
+        clockMs += 400
+        return detector.shifted(frame, clockMs)
+    }
     val rng = Random(90)
     val base = IntArray(48*64) { rng.nextInt(25,195)*0x010101 }
-    check(!detector.shifted(base))
+    check(!changed(base))
     val swing = base.mapIndexed { i,c -> if (i%48 in 12..35 && i/48 in 16..47) 0 else c+0x202020 }.toIntArray()
-    repeat(4) { check(!detector.shifted(swing)) }
+    repeat(4) { check(!changed(swing)) }
     val shifted = IntArray(base.size) { base[(it+3)%base.size] }
-    repeat(2) { check(!detector.shifted(shifted)) }
-    check(!detector.shifted(base))
-    repeat(2) { check(!detector.shifted(shifted)) }
-    check(detector.shifted(shifted))
+    repeat(2) { check(!changed(shifted)) }
+    check(!changed(base))
+    repeat(8) { check(!changed(shifted)) }
+    check(changed(shifted))
     detector.reset()
-    repeat(5) { check(!detector.shifted(shifted)) }
+    repeat(5) { check(!changed(shifted)) }
     println("PASS: camera displacement, central swing, brightness changes, short disturbance and realignment")
 }

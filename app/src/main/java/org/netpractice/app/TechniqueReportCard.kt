@@ -27,7 +27,10 @@ internal class TechniqueReportCard(context: Context, report: TechniqueReport, co
         addView(label("Model · ${report.displayStroke}", 15, if (confirmed != null) muted else lime, true).apply {
             setPadding(0, dp(8), 0, 0)
         })
-        addView(label(report.evidence, 13, muted).apply { setPadding(0, dp(4), 0, dp(8)) })
+        val evidence = if (report.evidence.startsWith("Mark the wicket before recording"))
+            "Ball and bat paths need a wicket scale. Batting clips can be recorded without it."
+        else report.evidence
+        addView(label(evidence, 13, muted).apply { setPadding(0, dp(4), 0, dp(8)) })
         if (report.stroke == null && report.posePattern != null)
             addView(label("The experimental model matched your movement to a shot pattern. It cannot confirm contact with the ball.", 13, muted))
         report.strokeMotion?.let { motion ->
@@ -38,7 +41,7 @@ internal class TechniqueReportCard(context: Context, report: TechniqueReport, co
         }
         category("Posture", report.posture)
         category("Footwork", report.footwork)
-        category("Weight transfer", report.transfer)
+        category("Sideways hip movement", report.transfer)
         category("Bat swing", report.swing)
         addView(label("COACHING", 11, lime, true).apply {
             letterSpacing = .08f

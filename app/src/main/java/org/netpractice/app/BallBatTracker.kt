@@ -70,15 +70,21 @@ internal class BallBatTracker(
     private val frames = mutableListOf<Detections>()
     private var lastTime: Long? = null
     private var segment = 0
+    private val evidence = mutableListOf<TrackerFrameEvidence>()
+    val frameEvidence: List<TrackerFrameEvidence> get() = evidence.toList()
 
     /** Each call accepts the current upright frame and keeps no reference to the caller's pixels. */
     fun add(timeMs: Long, argb: IntArray) {
         require(argb.size == size)
         val last = lastTime
-        if (last != null && timeMs <= last) return
+        if (last != null && timeMs <= last) {
+            evidence += TrackerFrameEvidence(timeMs, 0, 0, "non-increasing timestamp")
+            return
+        }
         lastTime = timeMs
         if (last == null || timeMs - last > MAX_GAP_MS) {
             resetMotion(timeMs, argb)
+            evidence += TrackerFrameEvidence(timeMs, 0, 0, "motion baseline")
             return
         }
 
@@ -105,6 +111,7 @@ internal class BallBatTracker(
         // A large exposure jump or camera movement can create an entire frame of false blobs.
         if (changed > size / 6) {
             resetMotion(timeMs, argb)
+            evidence += TrackerFrameEvidence(timeMs, 0, 0, "scene change")
             return
         }
         if (updateBackground) lastBackgroundUpdate = timeMs
@@ -115,6 +122,7 @@ internal class BallBatTracker(
         for (index in mask.indices) {
             if (mask[index] != 0.toByte()) detectBlob(index, timeMs, balls, blades)
         }
+        evidence += TrackerFrameEvidence(timeMs, balls.size, blades.size, null)
         frames += Detections(timeMs, segment, balls.sortedByDescending { it.quality }.take(12),
             blades.sortedByDescending { it.center.quality }.take(6))
     }
@@ -397,3 +405,8 @@ internal class BallBatTracker(
         private const val MAX_BLADE_GAP_MS = 140L
     }
 }
+
+/** Per-decoded-frame candidate counts; absence of candidates is not a confirmed absence of contact. */
+internal data class TrackerFrameEvidence(
+    val timeMs: Long, val ballCandidates: Int, val bladeCandidates: Int, val skippedReason: String?,
+)

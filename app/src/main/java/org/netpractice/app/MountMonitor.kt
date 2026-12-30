@@ -4,22 +4,37 @@ import android.graphics.Bitmap
 import android.view.TextureView
 
 /** Samples an upright inset of the actual preview, excluding letterbox bars. */
-internal class MountMonitor(private val view: TextureView, private val moved: () -> Unit) : Runnable {
+internal class MountMonitor(
+    private val view: TextureView,
+    private val holding: () -> Boolean,
+    private val moved: () -> Unit,
+) : Runnable {
     private val check = MountCheck()
     private val pixels = IntArray(MountCheck.WIDTH * MountCheck.HEIGHT)
     private val frame = Bitmap.createBitmap(96,144,Bitmap.Config.ARGB_8888)
     private val full = IntArray(frame.width*frame.height)
     private var stamp = Long.MIN_VALUE
-    fun start() { stop(); view.postDelayed(this,500) }
-    fun stop() { view.removeCallbacks(this) }
+    val settling get() = check.settling
+    fun start() { stop(); view.post(this) }
+    fun stop() { view.removeCallbacks(this); check.interrupt() }
     fun reset() { check.reset(); stamp = Long.MIN_VALUE }
     override fun run() {
-        if (!view.isAvailable || view.width == 0 || view.height == 0) return
-        view.postDelayed(this,400)
-        val current = view.surfaceTexture?.timestamp ?: return
-        if (current == stamp) return
+        if (sample()) {
+            stop()
+            moved()
+        } else view.postDelayed(this, check.intervalMs)
+    }
+
+    private fun sample(): Boolean {
+        if (!view.isAvailable || view.width == 0 || view.height == 0) return false
+        if (holding()) {
+            check.interrupt()
+            return false
+        }
+        val current = view.surfaceTexture?.timestamp ?: return false
+        if (current == stamp) return false
         stamp = current
-        if (try { view.getBitmap(frame) !== frame } catch (_: IllegalStateException) { true }) return
+        if (try { view.getBitmap(frame) !== frame } catch (_: IllegalStateException) { true }) return false
         val area = view.imageArea()
         frame.getPixels(full,0,frame.width,0,0,frame.width,frame.height)
         for (y in 0 until MountCheck.HEIGHT) {
@@ -29,6 +44,6 @@ internal class MountMonitor(private val view: TextureView, private val moved: ()
                 pixels[y*MountCheck.WIDTH+x] = full[sy*frame.width+sx]
             }
         }
-        if (check.shifted(pixels)) { stop(); moved() }
+        return check.shifted(pixels, android.os.SystemClock.elapsedRealtime())
     }
 }

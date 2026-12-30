@@ -11,9 +11,9 @@ import android.os.SystemClock
 internal class StanceMonitor(
     private val preview: TextureView,
     private val onStatus: (String) -> Unit,
-    private val onReady: (Long, Boolean) -> Unit,
+    private val onReady: (timeNanos: Long, observed: Boolean, displayed: Boolean) -> Unit,
     private val onFailure: (String) -> Unit,
-    private val wicket: Wicket?,
+    private var wicket: Wicket?,
     private val onSwing: ((Long, Long) -> Unit)? = null,
 ) : Runnable {
     private val size = MoveNet.SIZE
@@ -21,13 +21,13 @@ internal class StanceMonitor(
     private val frame = Bitmap.createBitmap(sampleSize, sampleSize, Bitmap.Config.ARGB_8888)
     private val pixels = IntArray(sampleSize * sampleSize)
     private val rgb = ByteArray(size * size * 3)
-    private val matcher = StanceMatcher(detectSwing = onSwing != null)
-    private val intervalMs = if (onSwing == null) 250L else 125L
+    private var matcher = StanceMatcher(detectSwing = onSwing != null)
+    // The camera encoder stays independent. Never queue another pose while one is in flight.
+    private val intervalMs = if (onSwing == null) 250L else 63L
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor { task -> Thread(task, "CricLabs stance") }
     private val assets = preview.context.assets
     private var engine: MoveNet? = null // Owned by worker.
-    private var startNanos = 0L
     private var busy = false
     private var hint: String? = null
     private var repeated = 0
@@ -38,9 +38,26 @@ internal class StanceMonitor(
     private var lastObservation: Long? = null
     private var lastReadyNanos: Long? = null
 
+    private var reframing = false
+    fun framing(active: Boolean, value: Wicket?) {
+        reframing = active
+        align(value)
+    }
+
+    private var changedAt = 0L
+    fun align(value: Wicket?) {
+        if (closed) return
+        changedAt = System.nanoTime()
+        wicket = value
+        matcher = StanceMatcher(detectSwing = onSwing != null)
+        lastObservation = null
+        lastReadyNanos = null
+        ready = false
+        onReady(changedAt, false, false)
+    }
+
     fun start() {
         if (closed) return
-        startNanos = System.nanoTime()
         main.post(this)
     }
 
@@ -72,17 +89,13 @@ internal class StanceMonitor(
         if (closed) return
         main.postDelayed(this, intervalMs)
         val now = System.nanoTime()
-        if (now - startNanos < SETUP_NANOS) {
-            report("Stand at the crease · full body in view")
-            return
-        }
         val observation = lastObservation
         if (ready && observation != null && now - observation > MAX_AGE_NANOS) {
             ready = false
-            onReady(now, false)
+            onReady(now, false, false)
             report("Waiting for live camera")
         }
-        if (busy) return
+        if (busy || reframing) return
         val width = preview.width
         val height = preview.height
         val stamp = preview.surfaceTexture?.timestamp
@@ -111,9 +124,11 @@ internal class StanceMonitor(
             val pose = PoseFrame(captureNanos / NANOS_PER_MS, model.infer(rgb))
             val advice = framingHint(pose, brightness)
             main.post { observation(captureNanos, pose, advice) }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            android.util.Log.w("NetPractice", "Live pose inference failed", error)
             main.post { fail() }
-        } catch (_: LinkageError) {
+        } catch (error: LinkageError) {
+            android.util.Log.w("NetPractice", "Live pose runtime unavailable", error)
             main.post { fail() }
         }
     }
@@ -127,18 +142,23 @@ internal class StanceMonitor(
     private fun observation(captureNanos: Long, pose: PoseFrame, advice: String?) {
         if (closed) return
         busy = false
-        if (System.nanoTime() - captureNanos > MAX_AGE_NANOS) return
+        if (reframing || captureNanos <= changedAt || System.nanoTime() - captureNanos > MAX_AGE_NANOS) return
         val previous = lastObservation
         lastObservation = captureNanos
-        ready = matcher.update(pose, pose.timeMs)
-        onReady(captureNanos, ready)
-        if (ready) lastReadyNanos = captureNanos
+        val observed = matcher.update(pose, pose.timeMs)
+        if (observed) lastReadyNanos = captureNanos
+        // Bridge brief glove occlusion for the human-bowler indicator only. Do not
+        // extend the actual stance gate used to authorize a delivery.
+        ready = observed || (onSwing != null && !matcher.swung &&
+            lastReadyNanos?.let { captureNanos - it <= 250 * NANOS_PER_MS } == true)
+        onReady(captureNanos, observed, ready)
         if (matcher.swung) {
             lastReadyNanos?.let { release ->
                 val before = maxOf(previous ?: release, release)
                 val estimate = before + (captureNanos - before) / 2
                 onSwing?.invoke(release, estimate)
             }
+            lastReadyNanos = null
         }
         repeated = if (hint == advice) repeated+1 else 1
         hint = advice
@@ -174,7 +194,6 @@ internal class StanceMonitor(
     }
 
     private companion object {
-        const val SETUP_NANOS = 3_000 * NANOS_PER_MS
         const val MAX_AGE_NANOS = 750 * NANOS_PER_MS
     }
 }

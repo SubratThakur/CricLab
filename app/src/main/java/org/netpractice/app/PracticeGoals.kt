@@ -1,34 +1,5 @@
 package org.netpractice.app
 
-/** Attempts are fixed by the saved target, never by a prediction or the eventual label. */
-internal data class DrillSet(val target: String, val balls: List<Int>, val labelled: Int, val matched: Int) {
-    val summary get() = "$target  ·  ${balls.size}/12 played  ·  $matched matched  ·  ${balls.size-labelled} to label"
-}
-
-internal fun drillSets(targets: List<String?>, labels: List<String?>): List<DrillSet> {
-    require(targets.size == labels.size)
-    val sets = mutableListOf<DrillSet>()
-    var start = 0
-    while (start < targets.size) {
-        val target = targets[start]
-        var end = start + 1
-        while (end < targets.size && targets[end] == target && end-start < 12) end++
-        if (target in calibrationShots && target != null) {
-            val range = (start until end).toList()
-            sets.add(DrillSet(target,range,range.count { labels[it] != null },range.count { labels[it] == target }))
-        }
-        start = end
-    }
-    return sets
-}
-
-internal fun PracticeSession.practiceSets(): List<DrillSet> {
-    val dir = clips.firstOrNull()?.parentFile ?: return emptyList()
-    if (guest || dir.verificationMode || clips.none { it.drillTarget != null }) return emptyList()
-    val labels = dir.shotLabels()
-    return drillSets(clips.map { it.drillTarget }, clips.map { labels[it.name] })
-}
-
 // Persist physical bowler-end angles. Normalize only when comparing semantic sides
 // across different batting hands; individual wheels show the physical field.
 internal fun wheelAngle(angle: Double, hand: BattingHand?) =
@@ -46,10 +17,29 @@ internal fun angleAtOffset(dx: Double, dy: Double, hand: BattingHand?) =
 internal val zones = listOf("Straight", "Off side", "Behind", "Leg side")
 internal fun wheelZone(angle: Double) = (normalizeAngle(angle + 45) / 90).toInt() % zones.size
 
+// Eight equal regions are relative to the batter, after converting physical angles with wheelAngle.
+internal val cricketRegions = listOf("Straight", "Cover", "Point", "Third", "Behind", "Fine leg", "Square leg", "Midwicket")
+internal fun cricketRegion(angle: Double): String = cricketRegions[((normalizeAngle(angle + 22.5) / 45).toInt()) % 8]
+
 internal fun practiceField(boundary: Int, deep: Boolean): List<FieldPosition> =
     defaultField(boundary).mapIndexed { i, point ->
         point.copy(distance = minOf(boundary * (if (deep && i%2 == 0) .92 else .47), if (deep) 100.0 else 30.0))
     }
+
+internal fun sameField(first: List<FieldPosition>, second: List<FieldPosition>): Boolean =
+    first.size == second.size && first.indices.all { index ->
+        val a = first[index]
+        val b = second[index]
+        a.angle == b.angle && kotlin.math.abs(a.distance - b.distance) < 1e-9
+    }
+
+internal fun fieldForBoundary(field: List<FieldPosition>, from: Int, to: Int): List<FieldPosition> = when {
+    from == to -> field
+    sameField(field, defaultField(from)) -> defaultField(to)
+    sameField(field, practiceField(from, deep = false)) -> practiceField(to, deep = false)
+    sameField(field, practiceField(from, deep = true)) -> practiceField(to, deep = true)
+    else -> field.map { it.copy(distance = (it.distance * to / from).coerceAtMost(to.toDouble())) }
+}
 
 internal fun wheelDirectionDescription(hand: BattingHand?) =
     if (hand == BattingHand.LEFT) "Straight down, off right, leg left."

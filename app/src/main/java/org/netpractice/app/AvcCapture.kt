@@ -150,6 +150,7 @@ internal class ClipWriter(
     private var track = -1
     private var firstTimeUs = 0L
     private var frames = 0
+    val hasVideo: Boolean get() = frames >= 2
     private val info = MediaCodec.BufferInfo()
 
     fun append(sample: AvcSample) {
@@ -168,8 +169,15 @@ internal class ClipWriter(
         frames++
     }
 
-    fun publish(): File {
-        check(frames >= 2)
+    fun publish(fallback: List<AvcSample> = emptyList()): File {
+        if (!hasVideo && fallback.isNotEmpty()) {
+            // A one-frame mux cannot be rewound. Start a fresh temporary file.
+            close()
+            muxer = null
+            writeAvcClip(destination, format, rotation, fallback)
+            return destination
+        }
+        check(hasVideo)
         val output = checkNotNull(muxer)
         output.stop()
         muxer = null

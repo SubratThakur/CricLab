@@ -12,9 +12,30 @@ fun main() {
     rejectsSparseDuplicateAndUncertainPoseEvidence()
     distinguishesPelvisShiftFromWholeBodyMovement()
     rejectsUnstableTrackingAndScaleChanges()
+    requiresResolvedFeetForSmallerBatters()
     measuresObservedSwingAndFollowThrough()
     withholdsUnobservedSwingDirection()
     println("PASS: technique angles, footwork, pelvis shift, bat motion and partial evidence")
+}
+
+private fun requiresResolvedFeetForSmallerBatters() {
+    fun smaller(frame: PoseFrame) = frame.copy(joints = frame.joints.map { j ->
+        j.copy(x = .45f + (j.x - .45f) * .4f, y = .80f + (j.y - .80f) * .4f)
+    })
+    val smallerBatter = delivery(PORTRAIT_ASPECT) { time ->
+        swingPose(time, PORTRAIT_ASPECT, hipShift = .06f, leftAnkleShift = .04f, lean = .05f)
+    }.map(::smaller)
+    near(measureTechnique(smallerBatter, emptyList(), TECHNIQUE_EVENT, PORTRAIT_ASPECT).hipShift, .20f)
+    val jumpedFoot = smallerBatter.map { frame ->
+        if (frame.timeMs != TECHNIQUE_EVENT) frame else frame.copy(joints = frame.joints.mapIndexed { i, j ->
+            if (i == 15) j.copy(x = j.x - .075f) else j
+        })
+    }
+    check(measureTechnique(jumpedFoot, emptyList(), TECHNIQUE_EVENT, PORTRAIT_ASPECT).hipShift == null)
+    val overlapping = smallerBatter.map { frame ->
+        frame.copy(joints = frame.joints.toMutableList().apply { this[15] = frame.joints[16] })
+    }
+    check(measureTechnique(overlapping, emptyList(), TECHNIQUE_EVENT, PORTRAIT_ASPECT).hipShift == null)
 }
 
 private fun measuresProjectedMovementAcrossAspectRatios() {

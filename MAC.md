@@ -7,7 +7,7 @@ The Mac helper is [CricLabs-Phone.command](CricLabs-Phone.command) in this folde
 1. On the phone, open Settings → About phone and tap **Build number** seven times if Developer options is hidden. The menu location varies by manufacturer.
 2. In Developer options enable **USB debugging**. Use a USB data cable, unlock the phone and approve the debugging prompt for your own Mac. Turn debugging off again when you finish testing.
 3. Finish any active CricLabs session. Double-click **CricLabs-Phone.command** on the Mac. If Finder does not run it, open Terminal in the NetPractice folder and run `bash CricLabs-Phone.command`.
-4. Choose **1** to install the supplied 0.23.0 APK. The APK belongs beside the NetPractice folder. Camera and microphone permissions are requested on the phone when needed.
+4. Choose **1** to install the supplied 0.33.0 APK. The APK belongs beside the NetPractice folder. Camera and microphone permissions are requested on the phone when needed.
 
 Android Studio and Platform-Tools are already available on the development Mac used for this build. A different Mac needs Platform-Tools to install an APK. See [Android's physical device guide](https://developer.android.com/studio/run/device) and [ADB reference](https://developer.android.com/tools/adb).
 

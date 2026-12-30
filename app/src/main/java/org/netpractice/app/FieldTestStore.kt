@@ -13,32 +13,68 @@ internal class FieldTestStore private constructor(private val directory: File) {
     val marked: Int get() = synchronized(lock) { read().getProperty("observations").toInt() }
 
     fun mark(atNanos: Long): Boolean = update {
+        require(getProperty("revealed") == null)
         val number = getProperty("observations").toInt() + 1
         setProperty("observations", number.toString())
         setProperty("mark.$number", atNanos.toString())
     }
 
     fun label(number: Int, expected: String?): Boolean = update {
-        require(getProperty("mark.$number") != null && (expected == null || expected in fieldTestShots))
+        require(getProperty("revealed") == null && getProperty("mark.$number") != null &&
+            (expected == null || expected in fieldTestShots))
         if (expected == null) remove("shot.$number") else setProperty("shot.$number", expected)
     }
 
+    fun contact(number: Int, clip: String, timeMs: Long?): Boolean = update {
+        require(getProperty("revealed") == null && getProperty("mark.$number") != null &&
+            getProperty("clip.$clip") != null && '|' !in clip &&
+            (timeMs == null || timeMs in 0..MAX_REVIEW_CONTACT_MS))
+        if (timeMs == null) remove("contact.$number") else setProperty("contact.$number", "$clip|$timeMs")
+    }
+
+    fun conditions(value: String): Boolean = update {
+        require(value.length <= 200)
+        setProperty("conditions", value.trim())
+    }
+
+    fun reveal(): Boolean = update { setProperty("revealed", "true") }
+
+    fun freezePredictions(predictions: Map<String, FieldTestPrediction>): Boolean = synchronized(lock) {
+        if (predictions.isEmpty()) return true
+        try {
+            val data = read()
+            var changed = false
+            predictions.forEach { (clip, prediction) ->
+                if (data.getProperty("clip.$clip") != null && data.getProperty("prediction.$clip") == null) {
+                    data.setProperty("prediction.$clip", "${prediction.shot.orEmpty()}|${prediction.contactMs?.toString().orEmpty()}")
+                    changed = true
+                }
+            }
+            if (changed) write(data)
+            true
+        } catch (_: IOException) { false }
+        catch (_: IllegalArgumentException) { false }
+    }
+
     fun started(file: File, eventNanos: Long, triggeredNanos: Long, source: String): Boolean = update {
-        require(file.parentFile == directory && file.extension == "mp4" && '|' !in source)
+        require(getProperty("revealed") == null && file.parentFile == directory && file.extension == "mp4" && '|' !in source)
         val key = "clip.${file.name}"
         require(getProperty(key) == null)
         setProperty(key, "$eventNanos|$triggeredNanos|$source")
     }
 
     fun finished(file: File, savedAtNanos: Long, saved: Boolean): Boolean = update {
-        require(file.parentFile == directory && getProperty("clip.${file.name}") != null)
+        require(getProperty("revealed") == null && file.parentFile == directory && getProperty("clip.${file.name}") != null)
         setProperty("done.${file.name}", if (saved) savedAtNanos.toString() else "failed")
     }
 
     fun report(predictions: Map<String, FieldTestPrediction>): FieldTestReport = synchronized(lock) {
         val data = read()
         val observations = (1..data.getProperty("observations").toInt()).map { number ->
-            FieldTestObservation(number, data.getProperty("mark.$number").toLong(), data.getProperty("shot.$number"))
+            val reference = data.getProperty("contact.$number")?.split('|', limit = 2)?.let { fields ->
+                fields.getOrNull(1)?.toLongOrNull()?.let { FieldTestContact(fields[0], it) }
+            }
+            FieldTestObservation(number, data.getProperty("mark.$number").toLong(), data.getProperty("shot.$number"), reference)
         }
         val attempts = data.stringPropertyNames().filter { it.startsWith("clip.") }.map { key ->
             val name = key.removePrefix("clip.")
@@ -52,11 +88,16 @@ internal class FieldTestStore private constructor(private val directory: File) {
                     File(directory, "$name.removed").isFile -> FieldTestOutcome.RECOVERED
                 else -> FieldTestOutcome.UNFINISHED
             }
-            FieldTestAttempt(name, event.toLong(), triggered.toLong(), savedAt, source, outcome)
+            FieldTestAttempt(name, event.toLong(), triggered.toLong(), savedAt, source, outcome, File(directory, name).isExcluded())
         }
         val setup = FieldTestSetup(data.getProperty("epochMillis").toLong(), data.getProperty("device", ""),
-            data.getProperty("requestedFps")?.toIntOrNull(), data.getProperty("deliverySource", ""))
-        fieldTestReport(setup, data.getProperty("started").toLong(), observations, attempts, predictions)
+            data.getProperty("requestedFps")?.toIntOrNull(), data.getProperty("deliverySource", ""),
+            data.getProperty("conditions", ""), data.getProperty("revealed") == "true")
+        val frozen = attempts.mapNotNull { attempt ->
+            val saved = data.getProperty("prediction.${attempt.clip}")?.split('|', limit = 2) ?: return@mapNotNull null
+            attempt.clip to FieldTestPrediction(saved.first().ifEmpty { null }, saved.getOrNull(1)?.toLongOrNull())
+        }.toMap()
+        fieldTestReport(setup, data.getProperty("started").toLong(), observations, attempts, predictions + frozen)
     }
 
     private fun update(change: Properties.() -> Unit): Boolean = synchronized(lock) {

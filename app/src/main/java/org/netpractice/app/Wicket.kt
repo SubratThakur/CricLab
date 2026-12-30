@@ -24,22 +24,26 @@ internal object WicketHistory {
         if (!file.isFile) return null
         return try {
             file.useLines { lines ->
-                lines.mapNotNull { line ->
+                var current: Wicket? = null
+                lines.forEach { line ->
                     val fields = line.split(' ')
-                    val time = fields.firstOrNull()?.toLongOrNull() ?: return@mapNotNull null
-                    if (time > at || fields.size != 7) return@mapNotNull null
+                    val time = fields.firstOrNull()?.toLongOrNull() ?: return@forEach
+                    if (time > at) return@forEach
+                    if (fields.size == 2 && fields[1] == "clear") current = null
+                    if (fields.size != 7) return@forEach
                     fun point(i: Int) = Pin(fields[i].toFloat(), fields[i + 1].toFloat())
-                    try { Wicket(point(1), point(3), point(5)) } catch (_: IllegalArgumentException) { null }
-                }.lastOrNull()
+                    try { current = Wicket(point(1), point(3), point(5)) } catch (_: IllegalArgumentException) { }
+                }
+                current
             }
         } catch (_: IOException) { null }
     }
 
-    fun save(dir: File, wicket: Wicket, at: Long = System.currentTimeMillis()) {
+    fun save(dir: File, wicket: Wicket?, at: Long = System.currentTimeMillis()) {
         val file = File(dir, "wicket.txt")
         val temp = File(dir, "wicket.txt.new")
         try {
-            temp.writeText((if (file.isFile) file.readText() else "") + "$at ${wicket.encode()}\n")
+            temp.writeText((if (file.isFile) file.readText() else "") + "$at ${wicket?.encode() ?: "clear"}\n")
             if (!temp.renameTo(file)) throw IOException("Could not publish wicket reference")
         } finally {
             temp.delete()

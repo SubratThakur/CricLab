@@ -2,43 +2,111 @@ package org.netpractice.app
 
 import kotlin.math.abs
 
-/** Compare local luminance differences around the frame perimeter. The centre
- * is deliberately excluded so the striker and most of the swing do not vote. */
+/** Compare perimeter detail only. A displaced but still moving scene is not a new mount. */
 internal class MountCheck {
     private var reference: IntArray? = null
-    private var streak = 0
-    fun reset() { reference = null; streak = 0 }
+    private var candidate: IntArray? = null
+    private var since = 0L
+    private var last = 0L
+    private var samples = 0
 
-    fun shifted(rgb: IntArray): Boolean {
+    val settling get() = candidate != null
+    // A subsecond burst only while the perimeter is changing. On a stationary
+    // camera the relatively expensive preview readback stays at five Hz.
+    val intervalMs get() = if (settling) 85L else 200L
+
+    fun reset() {
+        reference = null
+        interrupt()
+    }
+
+    // A delivery interrupts the decision, never the original reference.
+    fun interrupt() {
+        candidate = null
+        samples = 0
+    }
+
+    fun shifted(rgb: IntArray, nowMs: Long): Boolean {
         require(rgb.size == WIDTH * HEIGHT)
         val light = IntArray(rgb.size) { i ->
             val c = rgb[i]
             ((c ushr 16 and 255) + 2 * (c ushr 8 and 255) + (c and 255)) / 4
         }
-        val base = reference ?: run { reference = light; return false }
-        var changed = 0
-        var usable = 0
-        for (row in 0..3) for (column in 0..3) {
-            if (row in 1..2 && column in 1..2) continue
-            var textured = 0
-            var lost = 0
-            for (y in row*16 until row*16+14 step 2) for (x in column*12 until column*12+10 step 2) {
-                val i = y * WIDTH + x
-                for (other in intArrayOf(i+2,i+2*WIDTH)) {
-                    val d = base[i] - base[other]
-                    if (abs(d) < 16) continue
-                    textured++
-                    val now = light[i] - light[other]
-                    if (d * now <= 0 || abs(now) < abs(d)/3) lost++
-                }
-            }
-            if (textured < 6) continue
-            usable++
-            if (lost * 100 >= textured * 44) changed++
+        if (nowMs <= last || nowMs - last > 500) interrupt()
+        last = nowMs
+        val base = reference
+        if (base == null) {
+            if (textured(light)) reference = light
+            return false
         }
-        streak = if (usable >= 4 && changed * 3 >= usable * 2) streak + 1 else 0
-        return streak >= 3
+        if (matches(base, light, 2, 3) || !textured(light)) {
+            interrupt()
+            return false
+        }
+        val proposed = candidate
+        if (proposed == null || !matches(proposed, light, 1, 1)) {
+            candidate = light
+            samples = 1
+            since = nowMs
+            return false
+        }
+        samples++
+        return samples >= 9 && nowMs - since >= 650L
     }
 
-    companion object { const val WIDTH = 48; const val HEIGHT = 64 }
+    // One common offset must explain detail across the frame. Allow a few percent
+    // of handheld drift in either direction, without following a continuous pan.
+    private fun matches(base: IntArray, current: IntArray, rx: Int, ry: Int): Boolean {
+        // Try zero displacement first on a tripod.
+        for (y in 0..2*ry) for (x in 0..2*rx) {
+            val dy = if (y%2 == 0) y/2 else -(y+1)/2
+            val dx = if (x%2 == 0) x/2 else -(x+1)/2
+            var usable = 0
+            var same = 0
+            for (origin in blocks) {
+                val score = block(base,current,origin,dy*WIDTH+dx)
+                if (score >= 0) {
+                    usable++
+                    if (score >= 56) same++
+                }
+            }
+            if (usable >= 4 && same * 3 > usable) return true
+        }
+        return false
+    }
+
+    private fun textured(frame: IntArray) =
+        blocks.count { block(frame,frame,it,0) >= 0 } >= 4
+
+    private fun block(base: IntArray, current: IntArray, origin: Int, offset: Int): Int {
+        var edges = 0
+        var retained = 0
+        for (row in 0..6 step 2) for (column in 0..4 step 2) {
+            val i = origin + row*WIDTH + column
+            for (step in steps) {
+                val contrast = base[i] - base[i+step]
+                if (abs(contrast) < 16) continue
+                edges++
+                val now = current[i+offset] - current[i+offset+step]
+                if (contrast*now > 0 && abs(now)*3 >= abs(contrast)) retained++
+            }
+        }
+        return if (edges < 6) -1 else retained*100/edges
+    }
+
+    companion object {
+        const val WIDTH = 48
+        const val HEIGHT = 64
+        private val steps = intArrayOf(2,2*WIDTH)
+        // Leave a search margin inside the thumbnail, even for the four corners.
+        private val blocks = (0..15).filterNot { it%4 in 1..2 && it/4 in 1..2 }.map {
+            (it/4*16+3)*WIDTH + it%4*12+2
+        }.toIntArray()
+    }
+}
+
+internal class DeliveryProtection {
+    private var until = Long.MIN_VALUE
+    fun protect(nowMs: Long) { until = maxOf(until, nowMs + 4500L) }
+    fun active(nowMs: Long, clipBusy: Boolean) = clipBusy || nowMs < until
 }

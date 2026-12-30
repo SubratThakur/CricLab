@@ -40,12 +40,13 @@ private data class BallMotion(val contact: TrackPoint, val contactHeight: Float,
 
 /** Measure the same early outgoing segment as the trajectory fit, in wicket heights. */
 private fun ballMotion(
-    ball: List<TrackPoint>, event: Long, wicket: Wicket, aspect: Float
+    ball: List<TrackPoint>, event: Long, wicket: Wicket, aspect: Float, reviewedContact: Boolean
 ): BallMotion? {
     if (aspect !in .025f..40f) return null
     val ordered = ball.filter { it.timeMs >= event && it.timeMs - event <= 250 }
         .sortedBy { it.timeMs }.distinctBy { it.timeMs }
-    val first = ordered.firstOrNull()?.takeIf { it.timeMs == event } ?: return null
+    val tolerance = if (reviewedContact) 40L else 0L
+    val first = ordered.firstOrNull()?.takeIf { it.timeMs - event <= tolerance } ?: return null
     val path = mutableListOf<TrackPoint>()
     for (point in ordered) {
         val previous = path.lastOrNull()
@@ -72,15 +73,15 @@ private fun ballMotion(
  * score, silent marker or person moving near the wicket cannot establish a stroke.
  */
 private fun recognize(
-    analysis: ClipAnalysis, wicket: Wicket?, swing: SwingMetrics?, knee: Float?, aspect: Float
+    analysis: ClipAnalysis, wicket: Wicket?, swing: SwingMetrics?, knee: Float?, aspect: Float, reviewedContact: Boolean
 ): Recognition {
     fun unknown(reason: String) = Recognition(null, reason)
-    if (wicket == null) return unknown("Mark the wicket before recording to estimate a stroke from the ball and bat paths.")
+    if (wicket == null) return unknown("Ball and bat paths need a wicket scale. Batting clips can be recorded without it.")
     val shot = analysis.shot
     val event = analysis.contactMs
     if (event == null || event < 0 || shot == null || !shot.isValid() || shot.wicket ||
         analysis.confidence !in .65f..1f) return unknown("The contact or outgoing ball track was unclear.")
-    val motion = ballMotion(analysis.ball, event, wicket, aspect)
+    val motion = ballMotion(analysis.ball, event, wicket, aspect, reviewedContact)
         ?: return unknown("Too few clear, consecutive ball positions followed contact.")
     val ball = motion.contact
     val wicketHeight = (wicket.left.y + wicket.right.y) / 2 - wicket.top.y
@@ -122,6 +123,39 @@ private fun recognize(
 private fun decimal(value: Float) = String.format(Locale.US, "%.2f", value)
 private fun side(value: Float) = if (value < 0) "left" else "right"
 
+private fun describeHipShift(shift: Float?): String? = shift?.let {
+    val move = if (abs(it) < .05f) "Little visible sideways hip movement"
+        else "Hips moved ${decimal(abs(it))} torso lengths to the image ${side(it)}"
+    "$move relative to the feet. Foot pressure requires a separate measurement."
+}
+
+private const val HIP_SHIFT_COACHING_PREFIX = "Your hips shifted to the "
+
+internal fun coachingPoseFrames(poses: List<PoseFrame>): List<PoseFrame> {
+    val sampled = ArrayList<PoseFrame>()
+    for (pose in poses) {
+        if (sampled.isEmpty() || pose.timeMs - sampled.last().timeMs >= 60) sampled.add(pose)
+    }
+    return sampled
+}
+
+/** Refresh the displayed hip observation from retained detections without opening the video. */
+internal fun ClipAnalysis.techniqueForReview(): TechniqueReport? {
+    val saved = technique ?: return null
+    val metrics = frameAspect?.let { aspect ->
+        measureTechnique(coachingPoseFrames(poses), emptyList(), saved.eventMs, aspect)
+    } ?: TechniqueMetrics()
+    val coaching = if (saved.feedback.startsWith(HIP_SHIFT_COACHING_PREFIX)) {
+        val stroke = Stroke.entries.firstOrNull { it.label == saved.stroke }
+        coach(metrics, stroke, null)
+    } else null
+    return saved.copy(
+        transfer = describeHipShift(metrics.hipShift),
+        feedback = coaching?.first ?: saved.feedback,
+        drill = coaching?.second ?: saved.drill,
+    )
+}
+
 private fun describeSwing(motion: SwingMetrics, units: String): String {
     val direction = when {
         motion.across == null || motion.rise == null -> "Follow-through unclear."
@@ -141,7 +175,7 @@ private fun coach(m: TechniqueMetrics, stroke: Stroke?, swing: SwingMetrics?): P
             "The visible blade path crossed the picture near a low ball. Replay the contact region to compare your head and the ball." to
                 "Rehearse three slow sweeps and pause at the contact point each time."
         m.hipShift != null && abs(m.hipShift) >= .35f ->
-            "Your hips shifted to the ${side(m.hipShift)} of the picture relative to your feet between the stance and selected frame. Check the replay for balance." to
+            "$HIP_SHIFT_COACHING_PREFIX${side(m.hipShift)} of the picture relative to your feet between the stance and selected frame. Check the replay for balance." to
                 "Repeat the movement slowly and compare your stance and selected frame in the replay."
         m.torsoLean != null && m.torsoLean >= 28 ->
             "Your torso tilted ${m.torsoLean.roundToInt()}° from vertical in the picture near the selected frame. Check the replay for changes in head position." to
@@ -178,7 +212,7 @@ private fun coach(m: TechniqueMetrics, stroke: Stroke?, swing: SwingMetrics?): P
 
 internal fun analyzeTechnique(
     poses: List<PoseFrame>, analysis: ClipAnalysis, wicket: Wicket?, markerMs: Long, aspectRatio: Float = 1f,
-    reviewPoses: List<PoseFrame> = poses
+    reviewPoses: List<PoseFrame> = poses, reviewedContact: Boolean = false
 ): TechniqueReport {
     val contact = analysis.contactMs?.takeIf { it >= 0 }
     val event = contact ?: analysis.deflectionMs ?: markerMs.coerceAtLeast(0)
@@ -188,7 +222,7 @@ internal fun analyzeTechnique(
         measureSwing(analysis.bat, event, aspectRatio, scale)
     }
     val bodyScaled = m.swingPath?.let { SwingMetrics(it, m.swingRise, m.swingAcross) }
-    val recognition = recognize(analysis, wicket, calibrated, m.kneeFlexion, aspectRatio)
+    val recognition = recognize(analysis, wicket, calibrated, m.kneeFlexion, aspectRatio, reviewedContact)
     // This model describes the visible pose sequence around the selected frame;
     // it does not establish ball contact or corroborate the track-based stroke.
     val strokeMotion = if (analysis.deflectionMs == null) measureStrokeMotion(poses, event, aspectRatio, contact != null) else null
@@ -197,7 +231,11 @@ internal fun analyzeTechnique(
             contact != null || supportsMarkerLabel(poses, event, aspectRatio, it, strokeMotion)
         } ?: if (contact == null) netStroke(reviewPoses, event, aspectRatio) else null
     else null
-    val timing = if (contact != null) "Estimated contact" else "Capture marker only"
+    val timing = when {
+        reviewedContact -> "Reviewed contact"
+        contact != null -> "Estimated contact"
+        else -> "Capture marker only"
+    }
     val evidence = "$timing · ${event} ms. ${recognition.evidence} All movements are 2D estimates."
     val posture = listOfNotNull(
         m.torsoLean?.let { "Torso ${it.roundToInt()}° from vertical" },
@@ -207,11 +245,7 @@ internal fun analyzeTechnique(
         m.leftStep?.let { "Left ankle ${decimal(it)}" },
         m.rightStep?.let { "Right ankle ${decimal(it)}" }
     ).joinToString(" · ").takeIf { it.isNotEmpty() }?.let { "$it torso lengths from stance." }
-    val transfer = m.hipShift?.let {
-        val move = if (abs(it) < .05f) "Little visible sideways hip movement"
-            else "Hips moved ${decimal(abs(it))} torso lengths to the image ${side(it)}"
-        "$move relative to the feet. This is a proxy. Foot pressure and forward transfer are unknown."
-    }
+    val transfer = describeHipShift(m.hipShift)
     val swing = calibrated?.let { describeSwing(it, "wicket heights") }
         ?: bodyScaled?.let { describeSwing(it, "torso lengths") }
     val (feedback, drill) = coach(m, recognition.stroke, calibrated ?: bodyScaled)

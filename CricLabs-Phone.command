@@ -37,8 +37,8 @@ if [[ "$mode" != build ]]; then
     echo "Target: $("$adb" "${target[@]}" shell getprop ro.product.model)"
 fi
 if [[ "$mode" == install ]]; then
-    apk="${2:-$PWD/../CricLabs-0.23.0.apk}"
-    [[ -s "$apk" ]] || { echo "APK missing. Put CricLabs-0.23.0.apk beside the NetPractice folder or choose option 2."; exit 1; }
+    apk="${2:-$PWD/../CricLabs-0.37.0.apk}"
+    [[ -s "$apk" ]] || { echo "APK missing. Put CricLabs-0.37.0.apk beside the NetPractice folder or choose option 2."; exit 1; }
 else
     export OUT="${OUT:-$PWD/build}"
     bash ./build-offline.sh test

@@ -15,7 +15,7 @@ internal class FieldTestExport(private val activity: Activity, private val sessi
         showFieldTestReport(activity, dir, {
             // Compare an observer's label with the raw estimate, never a later correction.
             sessions.liveSettings(dir)?.analyses.orEmpty().mapValues { (_, analysis) ->
-                FieldTestPrediction(analysis.technique?.matchStroke())
+                FieldTestPrediction(analysis.technique?.matchStroke(), analysis.contactMs)
             }
         }) { csv ->
             val save = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {

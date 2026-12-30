@@ -1,5 +1,7 @@
 # Continuous batting replay
 
+## Historical benchmark
+
 The human-bowler mode now watches for paired hands held to one side, followed by a rapid crossing of the torso. It requires visible shoulders, hips and leg support and limits torso drift. This helps when a batter starts with a high bat. The crossing detector waits 1.25 s after a swing before learning a new guard to reduce repeat marks during resets. Machine-mode stance rules are unchanged.
 
 ## Calibration results
@@ -51,3 +53,15 @@ done < training/delivery_markers.txt
 ```
 
 The replay uses the bundled MoveNet model via TensorFlow Lite 2.16.2, OpenCV 4.11 and nearest-neighbor resizing. Cropped views simulate fixed batter framing. Camera preview scaling, dropped frames and on-device scheduling may change the result.
+
+## Check a single recording
+
+Use the same jar with elapsed milliseconds and 17 MoveNet x, y, confidence triples on each line. Sample at the actual preview cadence, or use frames about 62.5 ms apart for a controlled comparison. Supply your own visual markers after the flag. The following numbers are an example.
+
+```bash
+java -jar build/delivery/replay.jar poses.txt --recorded 4000 8500 13200
+```
+
+This mode skips the first 1.5 seconds, uses every subsequent observation, and places the mark halfway between the prior observed frame and the confirming frame when a guard has been seen. It reports one match per reference within one second and lists misses and extra triggers. Markers must be more than two seconds apart. The original numeric interval mode retains its historical 3-second warm-up and half-second tolerance.
+
+This checks the pose matcher. Camera sampling, permissions, gate decisions, recording limits and whether the saved clip decodes still need device checks. Keep recordings and pose files outside the source tree.

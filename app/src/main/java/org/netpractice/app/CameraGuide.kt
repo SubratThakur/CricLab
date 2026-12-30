@@ -38,6 +38,10 @@ internal fun framingHint(pose: PoseFrame, brightness: Int): String? {
     if (!visible(9) && !visible(10)) return "Keep the gloves visible"
     val height = (15..16).filter(::visible).maxOf { j[it].y } -
         (5..6).filter(::visible).minOf { j[it].y }
-    if (height < .22f) return "Batter looks small · check wicket alignment"
+    if (height < .22f) return "Batter looks small · move closer and keep feet and bat in view"
     return null
 }
+
+/** Keep a landscape encoder stream upright, including on a landscape-natural tablet. */
+internal fun portraitDisplayRotation(sensor: Int, display: Int): Int =
+    if ((sensor - display + 360) % 180 == 90) display else if (sensor % 180 == 0) 90 else 0

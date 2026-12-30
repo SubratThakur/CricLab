@@ -35,6 +35,7 @@ internal enum class BallCall(val code: String, val label: String) {
 }
 
 enum class ShotRule(val reason: String) {
+    REVIEWED_RUNS("Bat runs entered during review"),
     CONFIRMED_WICKET("Wicket marked during review"),
     VIRTUAL_CATCH("Aerial shot landed within 5 m of a fielder"),
     AERIAL_FIELDING("Possible catch near a fielder. Confirm a wicket manually."),

@@ -2,14 +2,22 @@ package org.netpractice.app
 
 import java.io.File
 
-/** Snapshot the same outcome as replay. Never fill a missing direction with a guess. */
+/** Snapshot the same outcome as replay. Includes the projected path when the session has one. */
 internal data class Highlight(
     val file: File, val session: String, val ball: Int, val hand: BattingHand?,
     val boundary: Int, val field: List<FieldPosition>, val shot: Shot?,
-    val result: ReplayOutcome, val stroke: String?
+    val result: ReplayOutcome, val stroke: String?, val projected: Boolean
 ) {
-    val outcome get() = matchOutcomes[result.code] ?: result.source
-    val label get() = "$session\nBall $ball  ·  $outcome" + if (result.code != null) "  ·  ${result.source}" else ""
+    val outcome get() = result.outcome
+    fun selectionLabel(showSession: Boolean): String {
+        val source = if (result.code != null) "  ·  ${result.source}" else ""
+        val score = "Ball $ball  ·  $outcome$source"
+        if (showSession) return "$session\n$score"
+        val path = shot?.takeIf { it.distance > 0 }?.let {
+            "${it.flightLabel}  ·  ${cricketRegion(wheelAngle(it.angle, hand))}"
+        } ?: "No shot path"
+        return "$score\n$path"
+    }
 }
 
 internal fun highlightChoices(sessions: List<PracticeSession>): List<Highlight> =
@@ -29,8 +37,9 @@ internal fun highlightChoices(sessions: List<PracticeSession>): List<Highlight> 
             Highlight(file, "$mode  ·  ${session.title}", i+1, session.hand,
                 session.boundaryMeters ?: DEFAULT_BOUNDARY_METERS,
                 session.shotField(i) ?: session.deliveryField(i), session.shot(i),
-                replayOutcome(record, session.outcome(i), session.isEstimated(i), session.call(i)),
-                record?.actualStroke ?: labels[file.name] ?: session.scoring.edits[file.name]?.name)
+                replayOutcome(record, session.outcome(i), session.isEstimated(i), session.call(i), dir.verificationMode),
+                record?.actualStroke ?: labels[file.name] ?: session.scoring.edits[file.name]?.name,
+                session.isProjected(i))
         }
     }.distinctBy { it.file }
 

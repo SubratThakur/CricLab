@@ -21,7 +21,8 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
 /** Still-frame review uses saved pose timestamps; both image and indicators change together. */
-internal fun showFrameReview(activity: Activity, clip: File, poses: List<PoseFrame>, aspect: Float) {
+internal fun showFrameReview(activity: Activity, clip: File, poses: List<PoseFrame>, aspect: Float,
+                             onEditContact: ((Long) -> Unit)? = null) {
     val frames = motionFrames(poses, aspect).sortedBy { it.timeMs }
     if (frames.isEmpty()) return
     val density = activity.resources.displayMetrics.density
@@ -76,7 +77,7 @@ internal fun showFrameReview(activity: Activity, clip: File, poses: List<PoseFra
                     lastY = y
                 }
             }
-            trace(blue) { it.leftPercent }
+            trace(blue) { it.hipPosition?.chartPosition }
             trace(lime) { it.swingPercent }
             pen.color = fg
             val cursor = x(frames[slider.progress])
@@ -113,18 +114,20 @@ internal fun showFrameReview(activity: Activity, clip: File, poses: List<PoseFra
         layoutDirection = View.LAYOUT_DIRECTION_LTR
         visibility = View.INVISIBLE
     }
-    val balanceBar = indicator(Color.rgb(69, 95, 99)).apply { progressTintList = android.content.res.ColorStateList.valueOf(blue) }
     val swingBar = indicator(Color.rgb(69, 95, 99))
     content.addView(balance)
-    content.addView(balanceBar, LinearLayout.LayoutParams(-1, dp(18)))
     content.addView(swing)
     content.addView(swingBar, LinearLayout.LayoutParams(-1, dp(18)))
-    content.addView(label("Blue tracks left-side hip balance between the ankles. Green shows wrist speed relative to the shoulders. Gaps mean uncertain tracking. These estimates cannot measure foot pressure or shot power.", 12f, muted).apply {
+    content.addView(label("Blue shows where your hips appear relative to your feet. Green shows relative wrist speed. Gaps mean the camera view was unclear. Foot pressure requires a separate measurement.", 12f, muted).apply {
         setPadding(0, dp(8), 0, 0)
     })
     val dialog = AlertDialog.Builder(activity).setTitle("Frame review")
         .setView(ScrollView(activity).apply { addView(content) })
-        .setNegativeButton("Close", null).create()
+        .setNegativeButton("Close", null).apply {
+            if (onEditContact != null) setPositiveButton("Review contact") { _, _ ->
+                onEditContact(frames[slider.progress].timeMs)
+            }
+        }.create()
     val executor = ThreadPoolExecutor(1, 1, 0L, TimeUnit.MILLISECONDS, LinkedBlockingQueue<Runnable>())
     val main = Handler(Looper.getMainLooper())
     var generation = 0
@@ -135,9 +138,8 @@ internal fun showFrameReview(activity: Activity, clip: File, poses: List<PoseFra
         val request = ++generation
         status.text = "Loading frame ${index + 1} of ${frames.size}…"
         image.setImageDrawable(null)
-        balance.text = "Hip balance · —"
+        balance.text = "Hip position · —"
         swing.text = "Wrist speed · —"
-        balanceBar.visibility = View.INVISIBLE
         swingBar.visibility = View.INVISIBLE
         executor.queue.clear()
         executor.execute {
@@ -156,9 +158,8 @@ internal fun showFrameReview(activity: Activity, clip: File, poses: List<PoseFra
                 } else {
                     image.setImageBitmap(bitmap)
                     status.text = String.format(Locale.US, "Frame %d of %d · %.3f s", index + 1, frames.size, frame.timeMs / 1000.0)
-                    frame.leftPercent?.let { balanceBar.progress = it; balanceBar.visibility = View.VISIBLE }
                     frame.swingPercent?.let { swingBar.progress = it; swingBar.visibility = View.VISIBLE }
-                    balance.text = frame.leftPercent?.let { "Hip balance · Left $it%  /  Right ${100 - it}%" } ?: "Hip balance · unavailable"
+                    balance.text = "Hip position · ${frame.hipPosition?.description ?: "Unclear in this frame"}"
                     swing.text = frame.swingPercent?.let { "Wrist speed · $it% of window peak" } ?: "Wrist speed · unavailable"
                 }
             }

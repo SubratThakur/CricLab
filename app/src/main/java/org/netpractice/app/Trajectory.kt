@@ -102,7 +102,7 @@ private data class Bend(val cosine: Double, val ratio: Double, val end: Sample)
 
 // Require coherent observations on both sides. A bend in image space cannot
 // establish depth, the side of the blade struck, or a catch.
-private fun bendAt(balls: List<Sample>, origin: Sample, pixels: Double): Bend? {
+private fun bendAt(balls: List<Sample>, origin: Sample, pixelsPerUnit: Double): Bend? {
     if (origin.point.confidence < .55f) return null
     val t = origin.point.timeMs
     fun side(sign: Int): Sample? {
@@ -112,7 +112,7 @@ private fun bendAt(balls: List<Sample>, origin: Sample, pixels: Double): Bend? {
         val end = points.last()
         val dt = end.point.timeMs - t
         val distance = hypot(end.x - origin.x, end.h - origin.h)
-        if (abs(dt) < 55 || distance < .09 || distance * pixels / STUMP_HEIGHT < 5) return null
+        if (abs(dt) < 55 || distance < .09 || distance * pixelsPerUnit < 5) return null
         var last = t
         for (p in points) {
             if (abs(p.point.timeMs - last) > 65) return null
@@ -132,10 +132,101 @@ private fun bendAt(balls: List<Sample>, origin: Sample, pixels: Double): Bend? {
     val ux = after.x - origin.x
     val uy = after.h - origin.h
     // A vertical arc alone is consistent with ordinary flight or a bounce.
-    if (abs(dx - ux) < maxOf(.045, 3 * STUMP_HEIGHT / pixels)) return null
+    if (abs(dx - ux) < maxOf(.045, 3 / pixelsPerUnit)) return null
     val incoming = hypot(dx, dy)
     val outgoing = hypot(ux, uy)
     return Bend((dx * ux + dy * uy) / (incoming * outgoing), outgoing / incoming, after)
+}
+
+/**
+ * A coherent change in the ball's path beside a moving blade can support a tentative
+ * side even when forward speed and carry are unknown. A pose only locates the player.
+ * It never determines direction, which comes entirely from the outgoing ball.
+ */
+internal data class BladeTurn(val side: String, val timeMs: Long)
+
+internal fun outgoingSide(analysis: ClipAnalysis, wicket: Wicket?, hand: BattingHand): String? =
+    bladeTurn(analysis, wicket, hand)?.side
+
+private data class HittingArea(val mid: Double, val base: Double, val torso: Double)
+
+// A stance with one foot behind the other is common in a front-on camera.
+// Use a short consensus for position only. Do not infer weight or a wicket scale.
+private fun ClipAnalysis.hittingArea(time: Long, aspect: Double): HittingArea? {
+    val near = poses.filter { abs(it.timeMs-time) <= 45 }
+    val closest = near.minByOrNull { abs(it.timeMs-time) } ?: return null
+    closest.pelvisPosition(aspect)?.let { pelvis ->
+        return HittingArea((closest.joints[11].x + closest.joints[12].x)*.5,
+            (closest.joints[15].y + closest.joints[16].y)*.5, pelvis.torso)
+    }
+    val samples = near.distinctBy { it.timeMs }.mapNotNull { pose ->
+        val hips = (11..12).mapNotNull { pose.visibleJoint(it, .40f) }
+        val shoulders = (5..6).mapNotNull { pose.visibleJoint(it, .40f) }
+        val feet = (15..16).mapNotNull { pose.visibleJoint(it, .45f) }
+        if (hips.size != 2 || shoulders.size != 2 || feet.isEmpty()) return@mapNotNull null
+        val hip = hips.map { it.y }.average()
+        val torso = hip - shoulders.map { it.y }.average()
+        val base = feet.map { it.y }.average()
+        if (torso < .035 || (base-hip)/torso !in .8..3.25) return@mapNotNull null
+        HittingArea(hips.map { it.x }.average(), base, torso)
+    }
+    if (samples.size < 3) return null
+    val center = samples.sortedBy { it.torso }[samples.size/2]
+    val consistent = samples.filter { abs(it.mid-center.mid)*aspect < center.torso*.28 &&
+        abs(it.base-center.base) < center.torso*.25 && it.torso/center.torso in .8..1.25 }
+    return center.takeIf { consistent.size >= 3 && consistent.size * 2 > samples.size }
+}
+
+// A single, tightly localized bend can anchor a review even without a calibrated
+// wicket. Multiple separated bends cannot establish a contact instant.
+internal fun bladeTurn(analysis: ClipAnalysis, wicket: Wicket?, hand: BattingHand): BladeTurn? {
+    if (analysis.shot != null || analysis.deflectionMs != null) return null
+    val event = analysis.contactMs ?: analysis.technique?.eventMs ?: return null
+    val aspect = analysis.frameAspect?.takeIf { it in .25f..4f } ?: return null
+    val height = 640.0 / maxOf(1f, aspect)
+    val width = height * aspect
+    val guide = wicket?.let { pitchView(it, round(width).toInt(), round(height).toInt()) ?: return null }
+    val window = if (analysis.contactMs == null) 450L else 40L
+    val nearby = analysis.ball.filter { abs(it.timeMs - event) <= window + 120 }
+    fun valid(p: TrackPoint) = p.x in 0f..1f && p.y in 0f..1f && p.confidence in 0f..1f
+    if (nearby.size < 5 || !nearby.all(::valid) || nearby.zipWithNext().any { (a,b) -> a.timeMs >= b.timeMs })
+        return null
+    val blades = analysis.bat.filter { valid(it) && it.confidence >= .55f && abs(it.timeMs - event) <= window + 170 }
+    if (blades.size < 2) return null
+    val turns = mutableListOf<BladeTurn>()
+    for (point in nearby) {
+        if (abs(point.timeMs - event) > window) continue
+        if (blades.none { abs(it.timeMs - point.timeMs) <= 40 }) continue
+        // With no stumps, use visible hip and shoulder positions for a local reference in
+        // torso lengths. No metric velocity or 3-D angle can be recovered from this frame.
+        val scale: Double
+        val local: (TrackPoint) -> Sample
+        if (guide != null) {
+            scale = guide.pixels / STUMP_HEIGHT
+            local = guide::local
+        } else {
+            val area = analysis.hittingArea(point.timeMs, aspect.toDouble()) ?: continue
+            scale = area.torso * height
+            if (scale < 16) continue
+            local = { p -> Sample(p, (area.mid - p.x) * width / scale, (area.base - p.y) * height / scale) }
+        }
+        val origin = local(point)
+        if (abs(origin.x) > 1.35 || origin.h !in -.12..1.65) continue
+        val bats = blades.map(local)
+        val near = bats.firstOrNull { abs(it.point.timeMs - point.timeMs) <= 40 &&
+            hypot(it.x - origin.x, it.h - origin.h) <= .25 } ?: continue
+        if (bats.none { abs(it.point.timeMs - near.point.timeMs) in 12..120 &&
+                hypot(it.x - near.x, it.h - near.h) in .15..1.50 }) continue
+        val bend = bendAt(nearby.map(local), origin, scale) ?: continue
+        val lateral = bend.end.x - origin.x
+        if (bend.cosine > .70 || bend.ratio !in .3..5.0 ||
+            abs(lateral) < maxOf(.3, 9 / scale, abs(bend.end.h - origin.h) * .65)) continue
+        val off = (lateral > 0) == (hand == BattingHand.RIGHT)
+        turns.add(BladeTurn(if (off) "Off side" else "Leg side", point.timeMs))
+    }
+    if (turns.isEmpty() || turns.last().timeMs - turns.first().timeMs > 50 ||
+        turns.any { it.side != turns.first().side }) return null
+    return turns[turns.size / 2]
 }
 
 private fun soundNote(heard: Boolean, delta: Long) =
@@ -155,7 +246,7 @@ internal fun reviewPadContact(
     for (ball in nearLine) {
         val t = ball.point.timeMs
         if (bats.any { abs(it.point.timeMs - t) <= 90 && hypot(it.x - ball.x, it.h - ball.h) <= .52 }) continue
-        val bend = bendAt(balls, ball, view.pixels) ?: continue
+        val bend = bendAt(balls, ball, view.pixels / STUMP_HEIGHT) ?: continue
         if (bend.cosine > .80 || bend.ratio !in .15..1.20) continue
         val frame = poses.minByOrNull { abs(it.timeMs - t) } ?: continue
         if (abs(frame.timeMs - t) > 55 || frame.joints.size != 17) continue
@@ -193,7 +284,7 @@ internal fun estimateShot(
         bat.filter(::valid).sortedBy { it.timeMs }.distinctBy { it.timeMs },
         frameAspect = if (width > 0 && height > 0) width.toFloat() / height else null)
     fun skip(reason: String) = tracks.copy(reason = reason)
-    if (wicket == null) return skip("Mark the wicket before recording to estimate shots.")
+    if (wicket == null) return skip("No wicket scale for this clip. You can still review the stroke and enter runs.")
     val view = pitchView(wicket, width, height)
         ?: return skip("The wicket guide is too small or angled for a reliable scale.")
     val pixels = view.pixels
@@ -202,7 +293,7 @@ internal fun estimateShot(
     val balls = tracks.ball.map(view::local)
     val bats = tracks.bat.map(view::local)
     // Require a moving blade near the ball, not just a ball passing the stumps.
-    val contact = balls.filter {
+    val candidates = balls.filter {
         abs(it.point.timeMs - markerMs) <= 950 && abs(it.x) <= 1.35 && it.h in -.18..1.65
     }.mapNotNull { b ->
         val blade = bats.filter { abs(it.point.timeMs - b.point.timeMs) <= 70 }
@@ -210,16 +301,31 @@ internal fun estimateShot(
             ?: return@mapNotNull null
         val gap = hypot(blade.x - b.x, blade.h - b.h)
         if (gap > .52 || blade.point.confidence < .35f || b.point.confidence < .35f ||
-            bats.none { abs(it.point.timeMs - blade.point.timeMs) in 1..170 && hypot(it.x - blade.x, it.h - blade.h) >= .10 })
+            bats.none { it.point.confidence >= .35f && abs(it.point.timeMs - blade.point.timeMs) in 1..170 &&
+                hypot(it.x - blade.x, it.h - blade.h) in .10..2.5 })
             return@mapNotNull null
         val penalty = gap + abs(b.point.timeMs - markerMs) * .00065 + abs(blade.point.timeMs - b.point.timeMs) * .002
         Triple(b, blade, penalty)
-    }.minByOrNull { it.third } ?: return skip("Ball and bat did not clearly meet near the wicket.")
-    val (origin, blade) = contact
+    }
+    val nearest = candidates.minByOrNull { it.third }
+        ?: return skip("Ball and bat did not clearly meet near the wicket.")
+    // At high frame rates, the minimum image separation can occur a few
+    // frames before the velocity change. Refine within the same encounter,
+    // without jumping to a different delivery or accepting a distant bat.
+    val turn = candidates.filter { (ball, blade, _) ->
+        abs(ball.point.timeMs - nearest.first.point.timeMs) <= 150 &&
+            abs(blade.point.timeMs - ball.point.timeMs) <= 40 && blade.point.confidence >= .55f &&
+            hypot(blade.x - ball.x, blade.h - ball.h) <= .18
+    }.mapNotNull { candidate ->
+        val bend = bendAt(balls, candidate.first, pixels / STUMP_HEIGHT) ?: return@mapNotNull null
+        if (bend.cosine > .70 || bend.ratio !in .3..5.0) return@mapNotNull null
+        candidate to (candidate.third + .12 * bend.cosine)
+    }.minByOrNull { it.second }?.first
+    val (origin, blade) = turn ?: nearest
     val t0 = origin.point.timeMs
     if (abs(blade.point.timeMs - t0) <= 40 && blade.point.confidence >= .55f &&
         hypot(blade.x - origin.x, blade.h - origin.h) <= .18 && origin.h >= .15) {
-        val bend = bendAt(balls, origin, pixels)
+        val bend = bendAt(balls, origin, pixels / STUMP_HEIGHT)
         // A modest change of direction with similar speed may be a glancing touch.
         // Reserve the keeper prompt for a rising path in the narrow stump corridor.
         if (bend != null && bend.cosine in .77..0.98 && bend.ratio in .55..1.45) {

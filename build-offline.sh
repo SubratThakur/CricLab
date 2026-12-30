@@ -19,18 +19,18 @@ trap 'rm -rf "$tmp"' EXIT
 if [[ "${1:-}" == test ]]; then
     app="$src/java/org/netpractice/app"
     "$k/bin/kotlinc" \
-        "$app"/{ReplayOutcome,PracticeGoals,ShotMetrics,ShotReview,WeightTransfer,CameraGuide,ShotCalibration,MatchLearning,MatchLedger,MountCheck,CaptureRates,AvcBuffer,DeliveryGate,SessionStore,StanceMatcher,ImpactDetection,Scoring,FieldTestStore,FieldTestReport,HighlightsPlan}.kt \
-        "$app"/{Wicket,Trajectory,BallProfile,BallBatTracker,AnalysisCodec,MotionFrame,PoseFrame}.kt \
+        "$app"/{CaptureStability,DiagnosticLog,ReplayOutcome,PracticeGoals,PracticeOverview,MatchScorebook,HeldOutEvaluation,ShotMetrics,ShotReview,WeightTransfer,CameraGuide,ShotCalibration,MatchLearning,MatchLedger,MountCheck,CaptureRates,AvcBuffer,DeliveryGate,SessionStore,SessionTools,StanceMatcher,ImpactDetection,Scoring,FieldTestStore,FieldTestReport,WagonWheelGeometry,HighlightsPlan}.kt \
+        "$app"/{Wicket,WicketFraming,WicketBox,WicketDetector,Trajectory,BallProfile,BallBatTracker,AnalysisCodec,MotionFrame,PoseFrame}.kt \
         "$app"/{Technique,TechniqueMetrics,CricketClassifier,CricketWeights}.kt \
         tests/*.kt -d "$tmp/test.jar"
-    for suite in ReplayOutcomeTest PracticeGoalsTest ShotMetricsTest WeightTransferTest ShotReviewTest CameraGuideTest MotionFrameTest ShotCalibrationTest HomeTest StorageTest MatchLearningTest VerificationTest CaptureRatesTest CricketClassifierTest TechniqueTest TechniqueMetricsTest PoseStorageTest VisionStoreTest \
-        TrajectoryTest BallBatTrackerTest WicketTest ScoringTest BufferTest StanceTest ImpactDetectionTest FieldTestTest HighlightsTest FieldSessionTest CallsAndFiltersTest; do
+    for suite in CaptureStabilityTest DiagnosticLogTest ReplayOutcomeTest PracticeGoalsTest PracticeOverviewTest ShotMetricsTest WeightTransferTest ShotReviewTest CameraGuideTest MotionFrameTest ShotCalibrationTest HomeTest StorageTest MatchLearningTest VerificationTest CaptureRatesTest CricketClassifierTest TechniqueTest TechniqueMetricsTest PoseStorageTest VisionStoreTest \
+        TrajectoryTest BallBatTrackerTest WicketTest WicketFramingTest WicketBoxTest WicketDetectorTest ScoringTest BufferTest StanceTest ImpactDetectionTest FieldTestTest HighlightsTest FieldSessionTest CallsAndFiltersTest MatchScorebookTest SessionToolsTest; do
         java -cp "$tmp/test.jar:$k/lib/kotlin-stdlib.jar" "org.netpractice.app.${suite}Kt"
     done
     exit 0
 fi
 # Gradle normally supplies the manifest namespace and version.
-awk -v pkg="$pkg" 'NR==1{sub(/>$/, " package=\"" pkg "\" android:versionCode=\"23\" android:versionName=\"0.23.0\">")} {print}' "$src/AndroidManifest.xml" > "$tmp/AndroidManifest.xml"
+awk -v pkg="$pkg" 'NR==1{sub(/>$/, " package=\"" pkg "\" android:versionCode=\"41\" android:versionName=\"0.41.0\">")} {print}' "$src/AndroidManifest.xml" > "$tmp/AndroidManifest.xml"
 test -s "$src/java/org/netpractice/app/MainActivity.kt"
 "$bt/aapt2" compile --dir "$src/res" -o "$tmp/res.zip"
 "$bt/aapt2" link -I "$platform" --manifest "$tmp/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 35 -A "$src/assets" -o "$tmp/app.apk" "$tmp/res.zip"

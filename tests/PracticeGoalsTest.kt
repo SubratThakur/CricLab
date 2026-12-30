@@ -32,19 +32,27 @@ fun main() {
     check(aggregateWheelAngle(270.0, BattingHand.LEFT, BattingHand.RIGHT) == 90.0)
     check(aggregateWheelAngle(270.0, BattingHand.LEFT, BattingHand.LEFT) == 270.0)
     check(aggregateWheelAngle(90.0, BattingHand.RIGHT, BattingHand.RIGHT) == 90.0)
-    val targets = List(13) { "Drive" } + listOf(null,"Drive","Sweep")
-    val labels = List(9) { "Drive" } + listOf("Defensive block",null,null,"Drive","Drive","Sweep",null)
-    val sets = drillSets(targets,labels)
-    check(sets.map { it.balls.size } == listOf(12,1,1,1))
-    check(sets[0].matched == 9 && sets[0].labelled == 10 && sets[1].matched == 1)
-    check(sets[2].matched == 0 && sets[3].labelled == 0)
-    check(drillSets(targets,List(16) { null }).all { it.matched == 0 })
     check(listOf(-1,0,44,45,134,135,224,225,314,315,360).map { wheelZone(it.toDouble()) } ==
         listOf(0,0,0,1,1,2,2,3,3,0,0))
+    check(listOf(0.0, 45.0, 90.0, 135.0, 180.0, 225.0, 270.0, 315.0).map(::cricketRegion) == cricketRegions)
+    check(cricketRegion(22.49) == "Straight" && cricketRegion(22.5) == "Cover")
+    check(cricketRegion(wheelAngle(315.0, BattingHand.LEFT)) == "Cover")
     for (boundary in boundaries) for (deep in listOf(false,true)) {
         val field = practiceField(boundary,deep)
         check(field.size == 9 && validField(field,boundary))
         if (!deep) check(field.all { it.distance <= 30 })
     }
-    println("PASS: drill sets, unlabelled attempts, sector edges and field presets")
+    for (from in boundaries) for (to in boundaries) {
+        check(fieldForBoundary(defaultField(from), from, to) == defaultField(to))
+        for (deep in listOf(false, true)) {
+            check(fieldForBoundary(practiceField(from, deep), from, to) == practiceField(to, deep))
+        }
+    }
+    val custom = listOf(FieldPosition(120.25, 37.5))
+    check(fieldForBoundary(custom, 75, 85) == listOf(FieldPosition(120.25, 42.5)))
+    check(fieldForBoundary(emptyList(), 75, 85).isEmpty())
+    val roundedPreset = defaultField(75).map { it.copy(distance = it.distance + 1e-11) }
+    check(sameField(roundedPreset, defaultField(75)))
+    check(!sameField(custom, defaultField(75)))
+    println("PASS: handed wheel orientation, sector edges and field presets")
 }

@@ -45,7 +45,10 @@ private class PoseSample(frame: PoseFrame, private val aspect: Double) {
         .takeIf { it.y <= -MIN_LEG_SEGMENT && it.length >= MIN_TORSO } else null
     val leftFlexion = flexion(leftHip, joint(13), leftAnkle)
     val rightFlexion = flexion(rightHip, joint(14), rightAnkle)
-    val hipsFromFeet = midpoint(leftAnkle, rightAnkle)?.let { feet -> hips?.x?.minus(feet.x) }
+    val hipsFromFeet = frame.pelvisPosition(aspect)?.offset
+    private val ankles = listOfNotNull(leftAnkle, rightAnkle).takeIf { it.size == 2 }?.sortedBy { it.x }
+    val imageLeftAnkle = ankles?.first()
+    val imageRightAnkle = ankles?.last()
 
     private fun joint(index: Int): ImagePoint? = joints[index].takeIf {
         it.confidence in JOINT_CONFIDENCE..1f && it.x in 0f..1f && it.y in 0f..1f
@@ -72,6 +75,7 @@ private class PoseWindow(private val samples: List<Observation<PoseSample>>, pri
     private fun <T> supported(value: (PoseSample) -> T?): List<T> {
         val observations = samples.mapNotNull { (offset, sample) -> value(sample)?.let { Observation(offset, it) } }
         if (observations.size < 3 || observations.last().offsetMs - observations.first().offsetMs < MIN_EVIDENCE_MS ||
+            observations.zipWithNext().any { (a, b) -> b.offsetMs - a.offsetMs > 150 } ||
             atEvent && observations.none { abs(it.offsetMs) <= EVENT_NEAR_MS }) return emptyList()
         return observations.map { it.value }
     }
@@ -84,12 +88,16 @@ private class PoseWindow(private val samples: List<Observation<PoseSample>>, pri
         return center.takeIf { values.all { value -> abs(value - center) <= maxDeviation } }
     }
 
-    fun point(value: (PoseSample) -> ImagePoint?): ImagePoint? {
+    fun point(maxDeviation: Double, value: (PoseSample) -> ImagePoint?): ImagePoint? {
         val points = supported(value)
         if (points.isEmpty()) return null
         val center = ImagePoint(checkNotNull(median(points.map { it.x })), checkNotNull(median(points.map { it.y })))
-        return center.takeIf { points.all { point -> (point - center).length <= .06 } }
+        return center.takeIf { points.all { point -> (point - center).length <= maxDeviation } }
     }
+
+    fun stableFeet(maxDeviation: Double): Boolean =
+        point(maxDeviation) { it.imageLeftAnkle } != null &&
+            point(maxDeviation) { it.imageRightAnkle } != null
 }
 
 private fun median(values: List<Double>): Double? {
@@ -124,15 +132,19 @@ internal fun measureTechnique(
     val knees = listOfNotNull(event.measure { it.leftFlexion }, event.measure { it.rightFlexion })
 
     fun step(ankle: (PoseSample) -> ImagePoint?): Float? {
-        val start = stance.point(ankle) ?: return null
-        val end = event.point(ankle) ?: return null
-        return comparableScale?.let { ((end - start).length / it).toFloat() }
+        val unit = comparableScale ?: return null
+        val start = stance.point(unit * .30, ankle) ?: return null
+        val end = event.point(unit * .30, ankle) ?: return null
+        return ((end - start).length / unit).toFloat()
     }
 
-    val startHip = stance.stableMeasure({ it.hipsFromFeet }, .06)
-    val endHip = event.stableMeasure({ it.hipsFromFeet }, .06)
-    val shift = if (comparableScale != null && startHip != null && endHip != null)
-        (endHip - startHip) / comparableScale else null
+    val shift = comparableScale?.takeIf { unit ->
+        eventScale != null && stance.stableFeet(unit * .30) && event.stableFeet(unit * .30)
+    }?.let { unit ->
+        val startHip = stance.stableMeasure({ it.hipsFromFeet }, unit * .20)
+        val endHip = event.stableMeasure({ it.hipsFromFeet }, unit * .20)
+        if (startHip != null && endHip != null) (endHip - startHip) / unit else null
+    }
     val swingScale = comparableScale ?: eventScale
     val swing = swingScale?.let { measureSwing(bat, eventMs, aspectRatio, it.toFloat()) }
     return TechniqueMetrics(

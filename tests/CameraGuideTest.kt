@@ -1,6 +1,11 @@
 package org.netpractice.app
 
 fun main() {
+    for (sensor in listOf(0,90,180,270)) for (display in listOf(0,90,180,270)) {
+        val fixed = portraitDisplayRotation(sensor, display)
+        check((sensor - fixed + 360) % 180 == 90)
+        if ((sensor - display + 360) % 180 == 90) check(fixed == display)
+    }
     val full = batterWindow(200f,0f,600f,1000f,null)
     check(full == BatterWindow(0f,0f,1000f))
     val pins = Wicket(Pin(.47f,.8f),Pin(.53f,.8f),Pin(.5f,.70f))

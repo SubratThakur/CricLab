@@ -5,6 +5,7 @@ fun main() {
     try {
         val store = SessionStore(root)
         liveChanges(store)
+        refreshPractice(store)
         val dir = store.newSession(55, emptyList())
         val files = List(4) { store.nextClip(dir).apply { writeText("fixture") } }
         val session = store.sessions().single()
@@ -29,6 +30,41 @@ fun main() {
         check(store.delete(edited) && !store.recordAnalysis(files[0],analysis))
         println("PASS: track storage, automatic result, manual edits, clear and delete during analysis")
     } finally { root.deleteRecursively() }
+}
+
+private fun refreshPractice(store: SessionStore) {
+    val dir = store.newSession(70, emptyList())
+    repeat(5) { dir.resolve("$it.mp4").writeText("clip") }
+    val entry = store.sessions().single()
+    val prior = ClipAnalysis(shot = Shot(20.0, 36.0), confidence = .8f)
+    val fresh = ClipAnalysis(shot = Shot(60.0, 85.0), confidence = .9f)
+    for (clip in entry.clips) check(store.recordAnalysis(clip, prior))
+    check(store.saveShot(entry, 1, Shot(wicket = true)))
+    check(store.saveShot(entry, 2, null))
+    check(store.saveReview(entry, 3, ShotEdits(power = 65, runs = 1)))
+    check(store.setCall(entry, 4, BallCall.WIDE))
+    check(store.saveField(entry, listOf(FieldPosition(60.0, 8.0))))
+    for (clip in entry.clips) check(store.recordAnalysis(clip, fresh, refresh = true))
+    check(!store.recordAnalysis(entry.clips[0], ClipAnalysis(), refresh = true))
+    val reloaded = store.sessions().single()
+    check(reloaded.clips.indices.all { reloaded.rawAnalysis(it) == fresh })
+    check(reloaded.isEstimated(0) && reloaded.result(0) == "4" && reloaded.shotField(0)!!.isEmpty())
+    check(reloaded.result(1) == "W" && !reloaded.isEstimated(1))
+    check(reloaded.shot(2) == null && reloaded.result(2) == null)
+    check(reloaded.result(3) == "1" && reloaded.shot(3) == fresh.shot)
+    check(reloaded.scoring.edits[entry.clips[3].name]?.power == 65)
+    check(reloaded.result(4) == null && reloaded.call(4) == BallCall.WIDE)
+    check(reloaded.scorecard() == Scorecard(5, 1, 4, 5, 1, 0, wides = 1))
+    check(store.delete(reloaded))
+    for (protected in listOf(store.newSession(verify = true), store.newSession().also { FieldTestStore.open(it) })) {
+        val clip = store.nextClip(protected).apply { writeText("clip") }
+        check(store.recordAnalysis(clip, prior))
+        check(!store.recordAnalysis(clip, fresh, refresh = true))
+        val session = store.sessions().single { it.directory == protected }
+        check(session.rawAnalysis(0) == prior && !session.practiceMode)
+        check(store.delete(session))
+    }
+    println("PASS: practice refresh respects manual results, field snapshots, calls, clears and protected sessions")
 }
 
 private fun liveChanges(store: SessionStore) {

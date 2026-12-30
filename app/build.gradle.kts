@@ -9,8 +9,8 @@ android {
         applicationId = "org.netpractice.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 23
-        versionName = "0.23.0"
+        versionCode = 41
+        versionName = "0.41.0"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17

@@ -1,22 +1,107 @@
-# CricLabs · Phase 23 · 0.23.0
+# CricLabs · Automatic capture · 0.41.0
 
 Free and open source under the [Apache License 2.0](LICENSE). Android 8.0+ with a rear camera and H.264 encoder. No account, network permission, model download or telemetry. Install as an update over the supplied earlier Net Practice APK to keep existing sessions.
 
+## Reviewing runs, direction and effort
+
+* **Reading the pitch** · The batter stands at the upper crease. Straight is down the screen, with more room in front of the batter. Off is left for a right-hander and right for a left-hander. The distance to the rope represents the selected boundary in every direction. The same layout applies to highlights and editing.
+* **Choosing highlights** · Open Create highlights in one session to see the flight and region for each available path. All highlights shows the session name so you can pick shots across sessions. Each selected clip is followed by a 2.3 second wagon wheel.
+* **Wagon wheel sectors** show shares of the plotted shots in the current filter. The wheel uses yellow for singles, blue for twos, green for threes, orange for fours, coral for sixes, lilac for wickets and grey for dots. Manual field placements still take priority.
+* **Mark contact frame** opens near the best available cue. A swing peak or a possible ball turn can help locate the action. Only a saved mark records your confirmation. With no clear contact, a peak relative to the capture marker cannot establish early or late impact.
+
+
+* **Runs** includes automatic nets results as soon as analysis finishes. Each shot uses the field at the time of delivery and the session boundary. A measured path takes priority. A swing projection assumes contact. Manual decisions take precedence and match verification stays separate.
+* **Wagon wheel** draws one path per playable estimate or saved placement. A solid line and filled dot mark grounded shots. A dashed line and hollow landing ring mark lofted shots. Both end in the chosen direction at the projected or saved distance. Path colours follow the run result. Shots can overlap. Tap a region in **Practice overview** for its replays, or **Review balls without a path** for deliveries with insufficient evidence. Use **Score ball** to add a placement.
+* **Swing timing** compares the visible peak with the contact frame when available. If contact is unclear the replay shows the peak relative to the capture marker. The marker may be a step, a machine cue or a manual midpoint. Use **Mark contact frame** to refine the timing. A ball changing direction close to a moving blade can also suggest a contact frame even when stumps are hidden.
+* **Power** uses projected exit speed when there is a calibrated ball track. Otherwise CricLabs estimates swing motion relative to the hips. A gap in glove visibility can still yield a path if wrists and elbows agree over a series of frames. These projections use the bowler-end view. Side-on views, camera motion, feints and practice swings can give misleading results. A projection cannot verify actual runs or contact.
+* **Manage → Rename session** changes the displayed name without moving files. Clear the name to restore the date. **Settings → Storage** shows free space and the approximate number of clips you can still record.
+* To rerun the local decoder, open **Manage → Reanalyse videos** on a completed practice session. This checks every video frame in timestamp order on the phone. Each frame goes through ball and bat tracking and MoveNet pose inference. The previous batter location can guide the crop, but all joints are measured again. A dense set of up to 255 accepted poses per clip is retained for replay, prioritising the swing. Each video must decode completely before it can replace earlier observations. If a path is missing, the app checks the swing window at a second scale. Allow time for a full review. On a Pixel 10, 25 clips at 120 fps took about 28 minutes for the full pass. Capture has priority. Keep the app open until processing finishes. If interrupted, rerun the action. Existing user corrections, cleared scores and removed-video analysis are protected. This action is unavailable for verification and field-test sessions.
+
+## Automatic capture
+
+The live pose detector starts collecting a fresh guard 500 ms after a detected swing while the previous clip is still saving. The 1.25-second duplicate guard remains in place. Full-session recording stays optional.
+
+Replays show the video and scoring result without joint markers, body-weight graphics or ball and bat trails. The separate Technique report and contact controls remain available. For automatic bowler capture the camera can arm once it has 1.5 seconds of usable footage. Give it a few more seconds for a complete first stance.
+
+With a human bowler, keep the batter in view from head to shoes and wait for **Ready** before the first delivery. The app checks for full swings, compact shots and defensive blocks. For a block, it looks for a planted rear foot and the front foot, glove and elbow moving together across multiple observations. It uses hand, elbow and torso movement relative to the hips. Brief gaps in pose detection should cause fewer changes to the ready indicator. A swing is only a clue to a delivery. A leave, a small defensive movement or a practice swing can still lead to a missed or extra clip. Choose **Full video** if you need a backup.
+
+## Handheld recording
+
+For a steadier view, try **Settings → Camera settings → 30 fps**. Include the full bat swing and keep the phone pointed at the striker through the follow-through. Camera stabilization is automatic when supported. Electronic stabilization can crop the edges. The same encoder feeds clips, the rolling buffer and optional full video. Camera status in the capture log shows the reported mode and the requested mode.
+
+Small shakes and brief pans should leave the wicket guide in place. Movement checks pause while recording a manual clip, saving clips and for 4.5 seconds after a delivery mark, a recognized machine trial or a manual stop. The app checks the edges of the preview about five times a second. A large shift triggers faster checks. Nine consistent samples spanning at least 650 ms start a new scan. Camera and processing time add to this delay. Scans can still be affected by low texture or obstructions.
+
+To keep the wicket locked during handheld recording, turn off **Refit the view when the camera moves** in Camera settings. You can still use **Wicket** or **Re-align** when you choose. Starting or resuming the camera still checks the initial view. The lock does not switch off stabilization. Avoid walking while recording. Large pans can move the batter out of view and invalidate the guide.
+
+## Automatic framing with hidden stumps
+
+1. Centre the batting end and include the batter’s head, shoes and full swing. Recording and stance detection work even when the batter covers every stump.
+2. Start or resume the session. Zoom starts from the full recording view each time, including Repeat last setup. The app checks multiple preview regions during warmup and fits the swing within the camera’s supported range. A stable batter can guide an automatic fit. After a successful crop, a hidden wicket leaves the view in place. There is no confirmation countdown.
+3. If the outside posts are visible, the app can use their measured geometry. Tap **Wicket** or **Re-align** for a manual box. The wicket provides scale for ball tracking. A missing guide can limit trajectory analysis.
+4. **Refit the view when the camera moves** looks for the batter or stumps in the current view after the camera settles. If neither is visible across three search areas, the app widens once and searches again. Use **Options → Refit camera view** to trigger the same search yourself.
+
+Sessions stay in portrait. Hold the phone upright. The live preview shows the recording frame at its native aspect ratio. The camera applies one crop to the preview and video. The app looks for a stable wicket or batter, allows room for the swing and checks the view again after zooming. Android may use digital zoom. On cameras limited to a centred crop, place the batter near the centre. A stable batter alone can guide framing without setting a wicket scale.
+
+If the view is still wide, choose **Options → Refit camera view** or mark the wicket manually. The app keeps the wider view if it cannot identify a safe crop. Wait for **Ready** after reframing so the buffer has fresh footage. A pending save or manual clip takes priority. The optional full recording can include the wider setup view. Old videos keep their original framing.
+
+## If the camera saves no balls
+
+1. Choose **New session** and enable **Save full session video on this phone**. On the first prompt, select **Save full video**. The choice is remembered for personal practice. Guest recording starts off. Get permission from everyone in view and have an adult set up recording for children.
+2. Check for **REC · Full video** before facing a ball. This saves silent video between deliveries, even if automatic detection never sees a stance. Tap **Mark ball** or a volume key at contact as a backup. During a short manual recording the clip can start up to two seconds early to include a decodable frame.
+3. **Pause**, **Finish** and leaving the app stop recording. Resume creates a new part. Wait for saving to finish. In **Sessions**, open **Review video & recover balls** or **Full video & capture log**. Select a part. Tap a timed event or scrub to contact, then choose **Save missed ball**. This adds a separate delivery and queues analysis. Check for duplicates and correct the result. Field tests keep their original observer counts and do not offer video recovery.
+4. With **Clips only**, a zero-clip session still has a **Capture log**. A session without deliveries contributes no batting figures. Each session records selected setup and camera actions, stance, detection and save events. Log times help explain missed saves. Review samples frames near events for lighting and body visibility. It offers setup advice and cannot establish what a person intended or train a new model.
+5. Open **Manage → Remove full video and log** to free space while keeping saved balls and scores. Removing individual clips alone leaves the full recording intact. **Delete session** removes both.
+
+The app stores these files in private local storage, with no screen capture, recorded microphone audio or upload. Logs are bounded and can omit events under heavy load. At 6 Mb/s allow about 45 MB per minute for full video in addition to ball clips. The app stops the full recording if writes fall behind or space falls below 192 MiB. A crash or loss of power can lose the current part. Older sessions cannot be reconstructed without footage.
+
+**Technique** shows sideways hip movement relative to the feet when multiple frames agree. A single camera cannot measure pressure under each foot. If joints are unclear, keep one batter visible from head to shoes, avoid backlighting and recheck wicket alignment.
+
+## Start a session
+
+Select **New session**. Choose a session type, capture method and bowler type. The line beside **Options** shows the current batter, ball and boundary.
+
+| Choice | When to use it |
+|---|---|
+| Nets | Practise and review virtual outcomes, video and technique. |
+| Match verification | Record a real match. After Finish, compare each suggestion with the actual result, correct it and track accuracy separately from practice. |
+| Automatic | Keep the full batter in view. CricLabs saves clips around detected deliveries. |
+| Manual | Use Start ball and Stop ball to control each recording. |
+| Bowler | Face a human bowler or throwdowns. Automatic capture uses visual cues. |
+| Machine | Face a bowling machine. Automatic capture uses the microphone and three trial deliveries. |
+
+For nets, press **Start session** to preview the field. Choose Default, Ring or Deep, or use **Place fielders manually**. Drag a fielder or adjust its controls and press **Use placement**. Confirm with **Start Nets**. Cancelling the chooser leaves setup unchanged.
+
+**Options → Select field** lets you choose the layout before starting, then adjust it while recording or paused. Other options include the batter, ball, boundary, camera settings, setup guide and capture help. **Repeat last setup** reuses the saved field directly and checks alignment automatically.
+
+**Field test** is an optional diagnostic under **Options**. An observer logs each delivery independently so you can find missing or duplicate clips and check timing. Test sessions stay out of practice statistics.
+
 ## Practice review
 
-See the [14 ranked product priorities and 20 screen checks](PRODUCT-STATUS.md) for implementation status and remaining work.
+See the [ranked product review](PRODUCT-STATUS.md) for implementation and validation status.
 
-* Open **Practice analysis** or a session **Scorecard**. Tap the coloured **0**, **1–3**, **4**, **6** or **W** button to isolate those plotted outcomes. Tap it again to clear the filter. Direction counts and replay choices follow the filter in practice analysis. The scorecard filters its ball-by-ball list. Overall totals stay fixed.
+* Tap the stats or mini wagon wheel on Home to open **Practice overview**. The full screen shows runs, overs, balls, fours, sixes and outs across personal nets sessions. Guest sessions, match verification and field tests stay separate.
+* Scroll to **Most played shots** to review the shots you play most often, ranked by frequency. Tap a shot name to see its deliveries. Your saved labels take priority over estimates. Wides and deliveries marked No shot are excluded. Deleting a video keeps the delivery in your stats.
+* In **Practice overview** or a session **Scorecard**, use the wagon wheel to explore scoring. Tap the coloured **0**, **1–3**, **4**, **6** or **W** button to isolate those plotted outcomes. Tap it again to clear the filter. Direction counts and replay choices follow the filter in Practice overview. The shot rankings cover all practice sessions. The scorecard filters its ball-by-ball list. Overall totals stay fixed.
 * Open a nets replay and tap **Delivery**. Select **Wide** or **Height no-ball**. Both add a single extra, kept separate from the batter's runs, and neither advances the legal over. A wide hides any saved shot. A height no-ball retains runs off the bat and suppresses a virtual wicket. To restore the previous score choose **Legal delivery**. The app makes no automatic umpiring decision.
-* In **Match verification**, choose **Incorrect** or **Log outcome** and select the actual call. The match ledger distinguishes a height no-ball from a generic no-ball. It records one outcome per delivery and cannot yet combine a no-ball with match bat runs. The virtual score remains independent.
+* In **Match verification**, use **Incorrect** or **Log outcome** to enter the actual delivery. A height no-ball hit for four takes **Height no-ball**, 4 bat runs and **Four**. This adds five team runs and zero legal balls. A three-wide delivery takes **Wide** and 2 additional runs. On a run-out after two completed runs enter those runs, the dismissal and which batter was out. Check the preview before saving. Use **Undo last match edit** to reverse the latest change.
+
+## Phase 24 · Repeat, recover and review
+
+1. **Repeat last setup** starts the latest eligible personal nets setup and opens the camera. Check the source, hand, field, ball, boundary and frame rate. Watch for the wicket suggestion or let it confirm automatically. An old session without a stored setup uses the current camera preference and infers the source from its last capture. Check it before play. Machine detection still needs sound trials.
+2. During automatic capture tap **Recover ball** promptly. Pick an event 1, 2 or 3 seconds before the tap. The rolling buffer must still cover the shot when you select it. The four-second event limit includes time in the chooser. A near-duplicate can be refused. If the video has expired, log a miss. A tally alone adds no run, legal ball or accuracy label.
+3. After Finish open **Manage → Score a missed ball**, select its place in the session and score it manually. The entry has no video or model prediction. Use **Undo one miss** to fix an overcount. In replay choose **Not a delivery** for a false start and **Manage → Restore false start** to reverse it. Field tests retain their separate observer log.
+4. **Review ball** groups contact, shot and scoring corrections. Editing contact recalculates technique from available saved motion samples for that ball. It cannot recover occluded frames. Use **Next unresolved** for outstanding calls and **Play selection** on the session card for local sequential playback. Saved favourites are preselected.
+5. **Settings → Storage** estimates remaining clip capacity from the median local clip size. Favourites are protected from video-only removal. Deleting an entire session also deletes its favourites after confirmation.
+6. Use **Accuracy** to lock a personal model before two future practice sessions. Review the held-out clips before considering adoption. The app requires at least 12 comparable predictions, a coverage difference within five percentage points, at least two additional correct predictions, at least ten percentage points improvement on comparable balls and more correct predictions overall. These are product safeguards for local experiments. They do not guarantee future gains.
+7. In **Field test**, log conditions and label the footage before revealing predictions. Mark contact independently on the timeline. Export the report for coverage, missed or duplicate deliveries, signed timing errors and mean absolute error. Missing references stay out of the error calculation.
 
 ## Mac installation
 
-On a Mac, open **CricLabs-Phone.command**. Choose 1 for the supplied APK, 2 to test, rebuild and update, or 3 for a local build without a phone. See [the Mac guide](MAC.md) before setting up a new signing key. This release uses the main app ID and version code 23.
+On a Mac, open **CricLabs-Phone.command**. Choose 1 for the supplied APK, 2 to test, rebuild and update, or 3 for a local build without a phone. See [the Mac guide](MAC.md) before setting up a new signing key. This release uses the main app ID and version code 27.
 
 ## Field test
 
-Choose **New session → Field test**. Use a steady bowler-end view of the full batter. Choose Bowler or Machine before starting. Mark the wicket, and for a machine finish the three calibration balls before logging a test. A field test uses automatic recording only.
+Choose **New session → Options → Field test**. Use a steady bowler-end view of the full batter. Choose Bowler or Machine before starting. Mark the wicket, and for a machine finish the three calibration balls before logging a test. A field test uses automatic recording only.
 
 1. Ask a second person to tap **Log delivery** or press a volume key once as the ball reaches the batter, even on a miss or a leave. Space balls at least three seconds apart. These marks provide the independent reference and never request a clip. A skipped or extra tap changes the result.
 2. Pause and resume as needed. Finish to release the camera and let analysis run. A test stays in Sessions even if no clips were saved. Test sessions are excluded from practice totals and personal learning.
@@ -29,8 +114,8 @@ Times in the CSV are milliseconds from test start. Event offset compares the est
 
 ## Highlights and storage
 
-* Choose **Create highlights** above the session list to combine sessions or **Manage → Create highlights** for just one. Select all or individual saved videos. Finish any paused session and wait for analysis before exporting for the most complete scores.
-* The app plays each silent video in chronological order, then shows a 2.3-second animated wagon wheel with that delivery's field, handedness and outcome. Corrected scores take precedence. A missing direction produces a pulse at the crease. Unscored clips stay unscored.
+* Choose **All highlights** above the session list to combine sessions or **Create highlights** on a session card for just that session. Select all or individual saved videos. Finish any paused session and wait for analysis before exporting for the most complete scores.
+* The app plays each silent video in chronological order, then shows a 2.3-second animated wagon wheel with that delivery's field, handedness and outcome. Corrected scores take precedence. An unavailable path stays blank. The animated path follows the same direction, flight and length as replay. Unscored clips stay unscored.
 * Keep CricLabs open during rendering and pick a local save location. Output is a portrait 720 × 1280 H.264 MP4 at up to 30 fps. The original aspect ratio is preserved. Leave room for the temporary file and the saved copy.
 * **Manage → Delete videos only** removes selected videos and retains the balls, scores and stored analysis. **Manage → Delete session** permanently removes the session, including feedback and its test log, after confirmation. Files saved separately through the system picker remain in place.
 
@@ -50,45 +135,43 @@ This is the main Android package `org.netpractice.app`. Install over the earlier
 
 * **Recording** keeps priority. In Automatic mode, use Mark ball or a volume key near a missed event. A backup press within 1.25 seconds of another mark is treated as the same ball. Two automatic releases use a separate 250 ms check. Failed marks leave the duplicate check so you can retry if the event remains in memory. Once footage leaves the rolling buffer it cannot be recovered. A late trigger can have a shorter lead-in. Pause or Finish in the app and wait for the clip count to settle.
 * **Review balls** puts the result in the picture. Runs 0–3, 5 and extras stay in the upper right. Four, six and wicket appear centrally from 350 to 1,300 ms after the estimated event, then dock in the corner. Playback speed affects duration. Pause or scrub to inspect contact. Missing event times use the midpoint. Very late events may leave time only for the corner badge. Original clips remain unchanged.
-* **Match** means verified. **Prediction** is the frozen match suggestion. **Nets** and **Estimate** distinguish reviewed and estimated virtual scores. A suspected wicket is never an automatic dismissal. Unscored is distinct from a dot ball. Match 4 and 6 display runs because the ledger does not distinguish all-run boundaries.
-* **Edit shot** previews how flight changes a virtual result on the saved field. Save updates the scorecard, wheel and replay. Name, power and timing are annotations. A shot without a plotted trajectory stays unscored. A separate match result is preserved. Reset removes review overrides, leaving any explicit virtual score. Undo edit is available while the same ball is open and the saved values are unchanged.
+* **Match** means verified. **Prediction** is the frozen match suggestion. **Nets** and **Estimate** distinguish reviewed and estimated virtual scores. A suspected wicket always requires review. The match editor distinguishes all-run scores from boundaries.
+* **Edit shot** lets you correct the name, timing, virtual runs, flight and power. **Save** updates the replay and totals. An explicit runs edit takes priority over field scoring. A run value alone creates no direction on the wagon wheel. The separate match result is preserved. **Reset** clears review overrides. **Undo edit** is available while the same ball is open and saved values are unchanged.
 * **Accuracy** shows correct, incorrect and unknown counts for labelled match balls. Accuracy divides by predictions and coverage divides predictions by labels. Tap a nonzero matrix count for the underlying balls. These are self-selected examples. The app cannot infer missed deliveries from clips it never captured.
 
 ## Phase 19 · Practice and match review
 
-Home reports personal net practice separately from verified matches. Guests contribute to neither. A match extra counts as an event because older match records have no runs-per-extra field. Verified bat runs and recorded wickets are a partial record of this batter, not a team scorebook.
+Home reports personal nets separately from verified matches. Guests contribute to neither. Match scorecards show bat runs, extras, wickets, legal overs and the number still to verify. Fill in older incomplete calls before comparing with an independent scorer. Totals cover recorded deliveries only. This is a single-session scorebook without player rosters, innings changes or bowler figures.
 
-Open a session scorecard and use the arrows to move through groups of six recorded balls. Tap a ball for its replay. A tilde marks an estimate. A group can include extras and is not guaranteed to be a legal over. The virtual result is independent of match verification.
+Use the arrows in a scorecard to step through legal overs. A tilde marks an estimate. Overs remain provisional while calls are pending. Tap a ball for replay, filter unresolved calls, or inspect its saved field. Virtual scores stay separate from match results.
 
-From practice analysis, tap the wagon wheel or use the direction list to find shots. Directions use the saved batting hand. Straight points down. Off is left for right-handed batters and right for left-handed batters. The field editor includes Ring, Deep field and Reset presets. Save applies the selected layout. Earlier deliveries retain their field snapshots.
+From Practice overview, tap the wagon wheel or use the direction list to find shots. Directions use the saved batting hand. Straight points down. Off is left for right-handed batters and right for left-handed batters. The field editor includes Ring, Deep field and Reset presets. Save applies the selected layout. Earlier deliveries retain their field snapshots.
 
-## Phase 20 · Practice goals, comparison and learning
-
-Choose **Shot drills**, pick a shot and practise in sets of 12. After Finish, label what you actually played. Open the drill on the session card to review attempted, labelled and matching strokes. Unlabelled attempts never count as successes. Repeat saves the target for your next practice with that hand. A match on the shot name does not judge technique.
-
-In a saved replay, scroll to **Compare two shots**. Pick another clip from the session and view the two stills around their own event times, before, at or 250 ms after the event. A deflection or midpoint is only a reference. Use comparable camera positions. Comparison is disabled during capture or pause.
+## Shot learning and verification
 
 The accuracy page compares original and personal predictions on exactly the same labelled deliveries where a personal prediction was saved before feedback. Unknown original shots stay in that comparison. Older records have no personal prediction history and are excluded from paired comparisons. A better result in this subset alone does not prove a gain in future matches.
 
 ## Phase 17 · Record first, review later
 
-Open **New session → Camera guide** or find the guide in **Settings**. For flight, bat speed and ball tracking, fix the phone behind the bowler with the whole batter visible. Tap **Wicket** after the preview starts. Mark the two outer stump bases and the top of the middle stump. Re-align after any camera movement. Choose a side view for hip movement. This view changes the projection and does not support reliable bowler-end virtual scoring.
+Open **New session → Options → Camera guide** or find the guide in **Settings**. For flight, bat speed and ball tracking, fix the phone behind the bowler with the whole batter visible. Check the live suggestion. Tap **Wicket** for manual adjustment.
 
 The default **Automatic → Bowler** mode uses the wicket marks to focus live pose detection on the striker. Without a wicket it uses the full preview. Repeated low light, glare, framing and visibility problems prompt setup hints. The hints never disable recording. The app uses the camera frame time when its clock can be aligned to the phone. A fallback uses the preview observation time.
 
-While a session is running or paused, video saves, camera movement checks and automatic detection have priority. No saved clip is decoded for analysis. Tap **Finish** to process the queue. Follow progress on the session card. Match verification and drill prompts appear after analysis while you stay on Home. You can return to individual deliveries later. Starting another recording suspends the queue. It resumes after Finish. If Android closes the process, reopening CricLabs queues incomplete videos. Keep the app open for uninterrupted processing.
+While a session is running or paused, video saves, camera movement checks and automatic detection have priority. No saved clip is decoded for analysis. Tap **Finish** to process the queue. Progress updates on the session card without replacing it after each video. The list refreshes once the batch ends. Match verification prompts appear after analysis while you stay on Home. You can return to individual deliveries later. Starting another recording suspends the queue. It resumes after Finish. If Android closes the process, reopening CricLabs queues incomplete videos. Keep the app open for uninterrupted processing.
 
 ### Check and correct a delivery
 
-Open **Review balls** after processing. Tap **Edit shot** to correct the name, timing, flight or power and tap **Save**. Choose **Auto** or clear the power value to restore an estimate. Session and personal summaries use edits. Guests remain separate. The shot name also feeds the existing local label history where eligible. From 0.20, a flight override recalculates the virtual result on the field saved with the shot. It leaves the verified match result unchanged. Use **Score ball** for the virtual score or match verification for the actual result.
+Open **Review balls → Edit shot**. Tap a row to change the shot, timing, flight or runs. Drag the power slider from 0 to 100 along the white, yellow, green and red track. **Auto** beside Power removes just the manual rating when saved. Zero is a real rating. Check the runs preview before saving. Estimated distance uses power and timing. A stronger swing can carry farther. A defensive block has a short range. Timing relative to a capture marker has less influence than timing based on a marked contact frame. These are practice heuristics. Choose an explicit run value to replace the field result. Choose **Auto** to restore automatic scoring. If you save a new landing point the field result replaces your runs edit.
+
+Use **Score ball** to plot direction and distance. A flight edit recalculates the result on the saved field when applicable. Eligible shot labels feed local learning. Guests remain separate. Use match verification for the actual result.
 
 | Reading | Interpretation |
 |---|---|
-| Timing | Early if visible bat speed peaked before contact, Late if it peaked afterwards. Perfect means the peak falls within 50 ms either side of estimated contact. This describes swing timing only. |
+| Timing | Early, Perfect and Late require a contact reference or your own rating. The bat track uses a 50 ms tolerance. The wrist fallback checks speed in 80 ms steps. With only a capture marker, the note reports relative motion. Use **Timing → Mark contact frame** to select visible contact or **Edit shot** for a rating. |
 | Bat speed | Peak projected speed of the tracked bat near contact in metres per second. The scale uses a 71.1 cm marked wicket. Motion towards the lens, camera angle and distance from the stumps can bias it. |
-| Power | A 0–100 index based on projected outgoing ball speed, capped at 30 m/s. It cannot measure physical power or the fraction of the batter’s maximum effort. Manual values are self-ratings. |
+| Power | The 0–100 ball-track index reaches 100 at 30 m/s projected exit speed. The separate swing index reaches 100 at 18 torso lengths/s for the blade or 12 for the wrists. These are heuristic reference levels. A manual value is a self-rating. |
 | Flight | Initial tracked path classified as Grounded or Lofted. |
-| Weight transfer | Open **Scorecard** or **View full analysis** to compare median absolute sideways hip movement relative to the feet, grouped by shot type and shown in torso lengths. Compare similar camera positions. |
+| Timing, flight and power | Practice overview and the session scorecard group the counts in cards. Swing peaks relative to a capture marker are separate from actual timing ratings. Mean power is shown by source with the number of readings used. |
 
 A dash means insufficient evidence. Neither a pose label alone nor a manual score establishes bat speed or impact. The green line in frame review remains a separate wrist-speed indicator.
 
@@ -104,17 +187,15 @@ Automatic capture remains experimental. Hold your guard until stance readiness a
 
 ## Set up a batter
 
-On first use or the first launch after upgrading, choose your batting hand. Start with a **75 m boundary and a white leather ball**. Tap **New session** and use the batter selector to switch hands or play as a guest. Owner changes to hand, ball or boundary are saved locally for future sessions. Earlier sessions keep their recorded settings.
+On first use or the first launch after upgrading, choose your batting hand. Start with a **75 m boundary and a white leather ball**. Tap **New session → Options** and use the batter selector to switch hands or play as a guest. Owner changes to hand, ball or boundary are saved locally for future sessions. Earlier sessions keep their recorded settings.
 
 **Guest** is a one-session profile. Guest sessions stay on the device for replay, scoring and deletion. Their results do not affect the personal wagon wheel, totals, accuracy or future learning. Each guest session learns from its own feedback only. Returning home before starting or finishing the guest session restores your preferences. Handedness separates personal feedback histories and groups results in analysis. It does not change the orientation of the camera or flip saved shots.
 
-**Automatic → Bowler** is the default. Hold your guard with your whole body and both hands visible. A swing after a steady stance can save roughly three seconds on either side. Tap **Mark ball** at contact as backup. The camera buffers video in memory while armed. It can miss short strokes or trigger on a practice swing. Try a few deliveries and check the saved clips before relying on it.
+**Automatic → Bowler** is the default. Hold your guard with your whole body and both hands visible. A swing normally requests 3–5 seconds of lead-in and 3 seconds afterward. Closely spaced bowler swings can shorten the adjacent windows to separate deliveries while keeping the analysis marker. A missed trigger or a long gap between keyframes can still leave part of another stroke in the video. An earlier keyframe may add time. The first ball after startup or a very busy encoder may have a shorter lead-in. Tap **Mark ball** at contact as backup. The camera buffers video in memory while armed. It can miss short strokes or trigger on a practice swing. Try a few deliveries and check the saved clips before relying on it.
 
-## Calibrate your shots
+## Personal shot labels
 
-1. Open **New session → Nets → Shot drills** on your own profile. Choose Drive, Cut or pull, Sweep, Defensive block, Leg glance or Scoop. Read the cue and choose **Use this shot**.
-2. Keep the same camera angle and play the shot. After Finish, label each ball with what you actually played, even if different from the target. Skip uncertain balls. You can edit labels in **Review balls**.
-3. Aim for at least three similar usable swings per shot. A label with missing wrist evidence counts in your analysis but cannot teach recognition. Change or end the drill with **Edit drill**.
+Open **Review balls → Review ball → Shot details and ratings** after analysis. Label what you actually played. Skip uncertain deliveries. Labels from earlier sessions remain available without selecting a target before practice. Clips with missing wrist evidence can retain a label for review.
 
 CricLabs compares wrist motion with saved examples from the same batting hand. At least three nearby examples and 75% agreement are required for a personal motion suggestion. This local comparison can help with unclassified shots in nets and match review. It does not retrain the neural network. Removing a video retains its stored example. Deleting the session removes its examples.
 
@@ -126,13 +207,13 @@ CricLabs continues Net Practice under the existing Android application ID. Insta
 
 **New session** opens setup. Pick Nets or Match verification, adjust capture and field settings, then tap **Start session**. From setup, **Home** returns to the overview. When paused, use **Paused session** to get back to the resume and finish controls.
 
-Tap the totals or wagon wheel for a larger chart with scoring, direction, shot types and batting-hand breakdowns. The home screen adds up the saved personal practice scorecards, including estimates. Runs, fours, sixes and outs use scored balls only. The practice balls and overs counters include every recorded personal nets delivery, including balls still awaiting review. Six recorded balls make one practice over, so 2.3 means 15 balls. This is a practice workload measure. Verified match results, including extras, remain separate. The wagon wheel scales shots to their session boundaries.
+Tap the totals or wagon wheel for a larger chart with scoring, direction, shot types and batting-hand breakdowns. The home screen adds up the saved personal practice scorecards, including estimates. Runs, fours, sixes and outs use scored balls only. The practice balls and overs counters include every recorded personal nets delivery, including balls still awaiting review. Six legal balls make one practice over, so 2.3 means 15 balls. This is a practice workload measure. Verified match results, including extras, remain separate. The wagon wheel scales shots to their session boundaries.
 
-Sessions appear newest first. **Scorecard** opens the analysis for that date. **Review balls** opens individual clips and technique reports. Use the three dots on a completed session to manage videos or delete the session.
+Sessions appear newest first. **Scorecard** opens the analysis for that date. **Review balls** opens individual clips and technique reports. Use **Manage** on a completed session to manage videos or delete the session.
 
 ## Review accuracy
 
-Select **Match verification** and mark each ball. After reviewing the outcome, select the shot you actually played or choose **Later**. **Label shot only** works independently. Correct a label in **Sessions** by opening that ball. **Clear shot** removes its vote.
+Select **Match verification** and mark each ball. **Save shot only** records a shot independently. Choose **Unlabelled** to clear a shot label. Use **Later** to defer.
 
 Open **Accuracy** from Home. Read the matrix across each actual shot to see what the app predicted. Compare the original estimates with suggestions shown after local adjustments. Accuracy counts correct predictions among verified balls with a prediction. Coverage shows how often there was a prediction. An unclassified delivery counts toward verified totals when labeled. Earlier sessions with no recorded shot predictions cannot reconstruct them. Small samples may be misleading.
 
@@ -142,7 +223,7 @@ Three or more matching votes with at least 75% agreement in the same situation c
 
 ## Reclaim storage
 
-Finish a session, then open **Sessions → Manage → Delete videos only**. Select balls or **Select all**. Check the estimated space and confirm **Remove**. This cannot be undone. The app keeps a small record for each deleted video, including its ball number, any stored analysis, field, score and verification. It cannot replay or reanalyse a removed video. If analysis failed, review the clip before removing it. You can still score a ball or open a saved technique report after removal. **Delete session** removes the entire session and its learning examples. Both controls are unavailable while that session is paused.
+Finish a session, then open **Sessions → Manage → Delete videos only**. Select balls or **Select all**. Check the estimated space and confirm **Remove**. This cannot be undone. The app keeps a small record for each deleted video, including its ball number, any stored analysis, field, score and verification. It cannot replay or reanalyse a removed video. If analysis failed, review the clip before removing it. You can still score a ball or open a saved technique report after removal. **Delete session** removes the session and its live training examples. A previously frozen evaluation or adopted profile is a separate local snapshot. Use **Reset personal learning** to clear it. Both controls are unavailable while that session is paused.
 
 The launch animation follows [Android launch guidance](https://developer.android.com/develop/ui/views/launch/splash-screen). Selection and confirmation follow familiar [Google Photos interactions](https://support.google.com/photos/answer/6128858?hl=en&co=GENIE.Platform%3DAndroid). There is no recovery bin.
 
@@ -152,12 +233,12 @@ On first launch, choose a camera mode and tap **Continue**. The fastest supporte
 
 **Settings** is beside the ball selector during setup, capture and pause. A new frame-rate choice applies next time the camera opens. Pause and resume to switch within a session, then check the wicket alignment, especially if the aspect ratio changed.
 
-**Camera movement** compares textured areas around the preview perimeter against a reference about every 400 ms. A sustained change in most usable regions blocks new marks and stops automatic detection. Wait for any pending saves. Choose **Re-align** to mark the wicket again or **View unchanged** if the mount is still correct. Very plain backgrounds, small shifts, blocked views or people crossing the frame can cause missed or false warnings. The first reference is taken after warm-up. Check manually before starting and after every remount. Preview references stay in RAM.
+**Camera movement** compares textured areas around the preview perimeter about every 400 ms. A sustained change triggers a new scan. Plain backgrounds, very small shifts or a blocked view can cause missed or false detections. Check the view after remounting. The reference image stays in memory.
 
 ### Match verification
 
 1. Select **Match verification** before starting a session. Choose the capture mode and boundary, position the field and mark the striker's wicket. Use a fixed bowler-end view.
-2. Capture the delivery automatically or use **Start ball** and **Stop ball** in Manual. After Finish, the app prompts for each analysed result on Home. Multiple completed deliveries queue in order. **Correct** accepts the displayed prediction. **Incorrect** opens the actual result list. Select 0–6 runs, wicket, wide, no ball, byes or leg byes. One category is recorded per delivery. This is a comparison tool, not a full official scoring book.
+2. Capture automatically or use **Start ball** and **Stop ball**. After Finish, review the queued results. **Correct** uses the displayed prediction, including a boundary for a four or six. **Incorrect** opens details for a combined result.
 3. If the track is inconclusive, **Log outcome** records the actual result without rating a guess. Tap **Later** to defer. Open **Sessions**, select the clip and use **Verify outcome & shot** or **Actual · Edit** to complete or change feedback. The library shows verified bat runs, wickets and logged extras. Open Accuracy for correct predictions and coverage. The virtual scorecard retains its own simulation.
 4. The local rule compares the same boundary, original result, scoring rule, ground or aerial path, 60-degree direction sector and 10 m distance band. A run result needs three matching votes and at least 75% of comparable logged outcomes. This can adjust subsequent run suggestions within and across matches. It never invents a wicket or an extra. The original simulation, displayed prediction and actual result remain separate. Unclassified balls do not train this rule. It does not retrain the pose or tracking models.
 5. Feedback stays in the session folder. Deleting a session removes its examples from future comparisons. Deleting or correcting past examples cannot rewrite a prediction already shown. **Nets** mode does not ask for or apply match feedback.
@@ -170,11 +251,11 @@ A temporary test build queued five synthetic trajectory estimates against simula
 
 ## Phase 10 field and camera controls
 
-Use **Field** during setup, live capture or pause. **Save** applies to the next delivery. Each mark keeps its field even if the clip is still saving. Use **Pause**, **Resume session** and **Finish** for a single practice. The boundary stays fixed until the session ends. The ball editor defaults to the field at capture for new clips. Select **Rescore using the latest field** to try a different layout. Earlier versions did not record the field for every unscored ball.
+Use **Options → Select field** during setup, live capture or pause. Changes during a session apply to the next delivery. Each mark keeps its field even if the clip is still saving. Use **Pause**, **Resume session** and **Finish** for a single practice. The boundary stays fixed until the session ends. The ball editor defaults to the field at capture for new clips. Select **Rescore using the latest field** to try a different layout. Earlier versions did not record the field for every unscored ball.
 
 Tap **Options → Ball** to choose leather, synthetic or tennis and red, white, pink or neon. Choose **Any ball** for mixed balls or unreliable lighting. The type adjusts motion and blur thresholds. The selected colour filters moving candidates and helps separate the ball from the blade. These are heuristic settings. A mismatched colour can hide the ball. Replay shows the saved selection. A material or colour change restarts automatic calibration when live.
 
-If the phone moves, pause, secure the mount, resume and use **Re-align** (or **Wicket** if unmarked). Mark both bases and the middle stump top on the new view. Wait for saves to complete before aligning. The previous guide remains attached to earlier clips. Re-aligning a saved guide restarts automatic calibration. Movement warnings cannot detect every fall.
+If the phone moves, pause, secure the mount, resume and use **Re-align** (or **Wicket** if unmarked). Align the box with the full height and width of the striker’s wicket on the new view. Wait for saves to complete before aligning. The previous guide remains attached to earlier clips. Re-aligning a saved guide restarts automatic calibration. Movement warnings cannot detect every fall.
 
 ### Deflection review
 
@@ -199,25 +280,27 @@ See the [real-footage calibration report](VALIDATION.md) for test conditions, ex
 ## Set up a practice
 
 1. For estimates, use a protected, fixed portrait mount near the bowler’s end with a level, centered view. The motion model assumes the phone is about 18 m from the striker’s wicket and 1.3 m above ground. Keep the batter, stumps, bat and early flight visible. Avoid moving backgrounds and glare.
-2. Choose **55 m**, **70 m**, **75 m** (default) or **85 m** before starting. Choose **Field** to drag up to nine fielders into place or adjust their angles and distances. Changing the boundary before starting scales their positions proportionally. Each session keeps its own field and boundary.
+2. Choose **55 m**, **70 m**, **75 m** (default) or **85 m** before starting. Choose **Options → Select field → Place fielders manually** to drag up to nine fielders into place or adjust their angles and distances. Changing the boundary before starting scales their positions proportionally. Each session keeps its own field and boundary.
 3. **Manual** needs only camera permission. Tap **Start ball** before each delivery and **Stop ball** after the follow-through. Volume keys also toggle recording. Keep contact near the middle for analysis. The first frames can be lost while the encoder produces a keyframe.
-4. **Automatic → Bowler** uses the camera alone. Wait for stance readiness. To use sound, choose **Machine** from the source selector and allow the microphone.
+4. **Automatic → Bowler** uses the camera alone. Wait for stance readiness. To use sound, choose **Machine** under **Bowler type** and allow the microphone.
 5. For Machine, hold your stance and hit three well-spaced trial balls as prompted. These establish sound profiles. Use **Mark ball** to keep a trial.
 6. Wait for **Listening for click + hit**. The camera's ready badge alone indicates video buffer readiness. Recalibrate after moving the phone, changing machine speed or changing batters. **Pause** discards calibration. Hold your stance again after resuming. If the microphone fails or is denied, manual marking remains available.
-7. Keep the app visible. **Finish** waits for outstanding saves. Switching apps or locking the phone can interrupt an unfinished clip. **Sessions** supports replay, slow motion, scrubbing, previous/next and confirmed session deletion. There is no export yet. Clearing storage or uninstalling deletes clips.
+7. Keep the app visible. **Finish** waits for outstanding saves. Switching apps or locking the phone can interrupt an unfinished clip. **Sessions** supports replay, slow motion, scrubbing, previous/next and confirmed session deletion. Clearing storage or uninstalling deletes clips.
 
 ## Calibrate the wicket
 
-Start the camera, wait for the video buffer to be ready, then tap **Wicket** before the first delivery. In the frozen frame, tap the left stump base, the right stump base and the top of the middle stump in that order. Use **Undo** if needed. Choose **Save guide**. The reference appears on the live view and later replays. Use **Hide guide** during playback to see the original frame. After moving the phone, mark the wicket again. The new reference applies to subsequent clips only.
+CricLabs looks for three upright, evenly spaced stumps as the camera becomes ready. Check that the suggestion is at the batting end. A fence, the nearer stumps, an obstructed view or poor light can mislead the detector.
 
-Wicket calibration is required for automatic shot estimates. Manual scoring works without it. The app uses the marked stumps as a scale reference, assuming a height of 71.1 cm. The image coordinates stay in the private session folder. Mark well-separated points and keep the camera still. Small or tilted guides may prevent an estimate. Wicket markings do not automatically establish a bowled dismissal.
+If no suggestion is available, tap **Manual** or **Wicket** for a starting box. Tap to position the box or drag it over the striker’s stumps. Drag a corner to fit the outer edges from base to bails. Use **Undo** to step back or **Cancel** to keep the previous guide. Only **Save guide** applies your changes. The reference appears on the live view and later replays. Use **Hide guide** during playback to see the original frame. After moving the phone, check the new suggestion. The new reference applies to subsequent clips only.
+
+Wicket calibration is required for scaled trajectory estimates. Manual scoring works without it. The app uses the marked stumps as a scale reference, assuming a height of 71.1 cm. The image coordinates stay in the private session folder. Keep the whole wicket in view and the camera still. Small or tilted guides may prevent an estimate. Wicket markings do not automatically establish a bowled dismissal.
 
 ## Automatic tracking and scoring · experimental
 
 Both capture modes queue each completed clip for local analysis. Incomplete analysis resumes on app launch. Opening an older clip can restore missing video dimensions. Video decoding runs one job at a time. The algorithm studies a two-second window around the marker, from 1.2 seconds before to 0.8 seconds after. Automatic clips use the three-second follow-through to infer the marker. Manual start/stop clips use their midpoint. No frames leave the device. Compressed video, track points and scores remain in app-private storage.
 
-- The lime trail shows the likely ball. Blue follows the estimated lower end of the bat blade. Use **Contact** to pause near inferred contact when available. Toggle paths and the wicket guide independently. Slow playback helps inspect the swing.
-- **Estimate** means a provisional shot and simulated score are already in the totals. Use **Review** to confirm, edit or clear. A saved correction takes precedence, even when a background analysis finishes later. Choose the latest field explicitly when rescoring a new clip after a field change. The track fit is a consistency score out of 100, with no calibrated accuracy claim.
+- Use **Contact** to pause near inferred contact when available. Slow playback helps inspect the swing without tracking graphics.
+- **Estimate** means the projected result is already in Runs. Use **Review** to confirm, edit or clear. A saved correction takes precedence, even when a background analysis finishes later. Choose the latest field explicitly when rescoring a new clip after a field change. The track fit is a consistency score out of 100, with no calibrated accuracy claim.
 - **Needs review** means there was insufficient evidence. Use **Score ball** to see the reason and enter a result. Missing calibration, motion blur, an obstructed bat, a tiny ball, a short track or multiple moving objects can all limit coverage. Results are experimental and have not been measured in real nets.
 
 ### How the estimate works
@@ -230,9 +313,9 @@ Angles run clockwise from straight toward the bowler. The virtual shot distance 
 
 Open **Sessions**, select a clip and tap **Technique**. Wait for local analysis to finish. Use **View contact** or **View marker** to check the timing against the replay. Keep one batter in frame from head to shoes, with good contrast around the feet. Mark the wicket before recording for shot classification.
 
-- **Phase 5** uses bundled MoveNet on decoded frames around the mark. Orange lines show detected joints. The report compares stance and contact for torso lean, knee bend, ankle movement and hip shift relative to the ankles. Hip shift is a two-dimensional proxy for weight transfer. A single view cannot measure foot pressure or reliably show movement toward the camera. The bat path comes from separate blade tracking.
+- **Phase 5** uses bundled MoveNet on decoded frames around the mark. The report compares stance and contact for torso lean, knee bend, ankle movement and hip shift relative to the ankles. Hip shift is a two-dimensional proxy for weight transfer. A single view cannot measure foot pressure or reliably show movement toward the camera. The bat path comes from separate blade tracking.
 - **Phase 6** checks the blade and outgoing ball against rules for defensive block, straight drive, angled drive, lofted drive, sweep and a combined cut/pull category. These are possible shot families. MoveNet estimates joints. When the tracks are inconclusive the Phase 9 classifier can suggest a stroke from those joints.
-- **Phase 7** gives a cue and practice drill when supported by visible movement. Missing joints, occlusion by pads or weak tracks can leave individual measures blank. Check the replay before changing technique.
+- **Phase 7** gives a coaching cue when supported by visible movement. Missing joints, occlusion by pads or weak tracks can leave individual measures blank. Check the replay before changing technique.
 
 The app stores joint coordinates and reports with clips on the device. The source includes the model in app/src/main/assets and the LiteRT libraries in app/libs. Keep both when rebuilding.
 
@@ -250,7 +333,7 @@ For other shots and stops the effective distance awards 0 below 10 m, 1 from 10 
 
 ## How detection works
 
-MoveNet checks the preview up to eight times per second for Bowler and four times per second for Machine. A stable pose establishes guard. Bowler mode looks for coordinated glove movement, a side-on wrist and elbow swing, or a forward stride with a planted rear foot. A blocked view, distant batter, multiple people or changing camera angle can disrupt tracking. The estimated swing time may differ from contact.
+MoveNet checks the preview up to sixteen times per second for Bowler and four times per second for Machine. A stable pose establishes guard. Bowler mode looks for coordinated glove movement, a side-on wrist and elbow swing, or a forward stride with a planted rear foot. A blocked view, distant batter, multiple people or changing camera angle can disrupt tracking. The estimated swing time may differ from contact.
 
 In Machine mode, the microphone analyzes 16 kHz mono samples in memory. Short impulses are compared using frequency bands and sound decay. Three trial pairs establish separate click and bat profiles and a timing window. A transient from another net, a bounce, or a bat tap can confuse calibration. Each sample attempt allows 15 seconds. The phone needs to hear both sounds clearly.
 

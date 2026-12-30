@@ -42,13 +42,16 @@ internal fun showFieldTestReport(
         })
     }
 
-    fun load(): FieldTestReport? = runCatching { store.report(predictions()) }.getOrNull()
+    fun load(): FieldTestReport? = runCatching {
+        check(store.freezePredictions(predictions()))
+        store.report(emptyMap())
+    }.getOrNull()
 
     fun refresh() {
         val scrollY = viewport.scrollY
         content.removeAllViews()
         val report = load()
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = report != null
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = report?.setup?.revealed == true
         if (report == null) {
             text("Could not read the field test. Refresh to try again.")
             return
@@ -85,13 +88,49 @@ internal fun showFieldTestReport(
             }
         content.addView(metrics, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12); bottomMargin = dp(6) })
         text("Duplicates  ${report.duplicates}     ·     Unpaired  ${report.unpaired.size}")
+        fun action(title: String, perform: () -> Unit) {
+            content.addView(Button(activity).apply {
+                text = title
+                isAllCaps = false
+                minHeight = dp(48)
+                setOnClickListener { perform() }
+            }, LinearLayout.LayoutParams(-1, -2))
+        }
+        action(report.setup.conditions.ifEmpty { "Log lighting and noise" }) {
+            val input = android.widget.EditText(activity).apply {
+                hint = "Lighting, background noise or setup"
+                setText(report.setup.conditions)
+                filters = arrayOf(android.text.InputFilter.LengthFilter(200))
+            }
+            AlertDialog.Builder(activity).setTitle("Test conditions").setView(input)
+                .setPositiveButton("Save") { _, _ ->
+                    if (store.conditions(input.text.toString())) refresh()
+                }.setNegativeButton("Cancel", null).show()
+        }
         if (report.unsuccessful.isNotEmpty()) {
             val failed = report.unsuccessful.count { it.outcome == FieldTestOutcome.FAILED }
             text("$failed failed clip saves · ${report.unsuccessful.size - failed} unfinished")
         }
         text("Shot labels", true)
-        text("${report.correct} correct · ${report.incorrect} incorrect\n" +
-            "Unlabelled  ${report.unreviewed}  ·  Pending  ${report.awaitingAnalysis}  ·  Unclassified  ${report.unclassified}")
+        if (report.setup.revealed) {
+            text("${report.correct}/${report.predictedShots} correct · ${report.predictedShots}/${report.labelledMatches} labelled clips with predictions\n" +
+                "Unlabelled  ${report.unreviewed}  ·  Pending  ${report.awaitingAnalysis}  ·  Unclassified  ${report.unclassified}")
+            val error = report.meanAbsoluteContactErrorMs?.let {
+                String.format(Locale.getDefault(), "%.1f ms mean absolute error", it)
+            } ?: "Error unavailable"
+            val signed = report.medianSignedContactErrorMs?.let { " · $it ms median signed error" }.orEmpty()
+            text("Contact · ${report.predictedContacts}/${report.contactReferences} references with predictions\n$error$signed")
+        } else {
+            text("${report.unreviewed} deliveries without shot labels · ${report.contactReferences} independent contact frames")
+            action("Reveal results") {
+                AlertDialog.Builder(activity).setTitle("Reveal test results?")
+                    .setMessage("This locks the observer’s shot and contact labels. Mark any remaining visible deliveries first.")
+                    .setPositiveButton("Reveal") { _, _ ->
+                        if (load() != null && store.reveal()) refresh()
+                        else Toast.makeText(activity, "Couldn’t lock this report", Toast.LENGTH_LONG).show()
+                    }.setNegativeButton("Cancel", null).show()
+            }
+        }
         text("Delays", true)
         val trigger = report.medianTriggerDelayMs?.let { "$it ms" } ?: "Unavailable"
         val save = report.medianSaveLatencyMs?.let { "$it ms" } ?: "Unavailable"
@@ -116,7 +155,7 @@ internal fun showFieldTestReport(
                     clip.saveLatencyMs?.let { add("$it ms to save") }
                 }.joinToString(" · ")
                 text(capture)
-                if (observation.expected != null) {
+                if (report.setup.revealed && observation.expected != null) {
                     val prediction = when (delivery.shotResult) {
                         FieldTestShotResult.PENDING -> "Awaiting analysis"
                         FieldTestShotResult.UNCLASSIFIED -> "Unclassified"
@@ -127,25 +166,27 @@ internal fun showFieldTestReport(
                     if (prediction != null) text("App prediction · $prediction")
                 }
             }
-            content.addView(Button(activity).apply {
-                text = observation.expected?.let { "Expected · $it" } ?: "Label expected shot"
-                contentDescription = "Delivery $number, ${observation.expected?.let { "expected $it, edit shot" } ?: "label expected shot"}"
-                isAllCaps = false
-                minHeight = dp(48)
-                minimumHeight = dp(48)
-                setOnClickListener {
-                    val choices = listOf("No label") + fieldTestShots
-                    val labels = AlertDialog.Builder(activity).setTitle("Expected shot · Delivery $number")
-                        .setSingleChoiceItems(choices.toTypedArray(), choices.indexOf(observation.expected ?: "No label")) { picker, index ->
-                            val expected = fieldTestShots.getOrNull(index - 1)
-                            if (store.label(number, expected)) {
-                                picker.dismiss()
-                                refresh()
-                            } else Toast.makeText(activity, "Could not save the expected shot", Toast.LENGTH_LONG).show()
-                        }.setNegativeButton("Cancel", null).create()
-                    labels.show()
+            val expected = observation.expected?.let { "Expected · $it" } ?: "Label expected shot"
+            val file = clip?.let { File(dir, it.clip) }?.takeIf { it.isFile }
+            if (report.setup.revealed) {
+                observation.expected?.let { text("Expected · $it") }
+                delivery.contactReference?.let { text("Observer contact · $it ms") }
+                delivery.contactErrorMs?.let { text("Contact error · $it ms") }
+            } else {
+                action(expected) {
+                    showBlindShotLabel(activity, file, "Expected shot · Delivery $number",
+                        fieldTestShots + "Clear label") { label ->
+                        store.label(number, label.takeUnless { it == "Clear label" }).also { if (it) refresh() }
+                    }
                 }
-            }, LinearLayout.LayoutParams(-1, -2))
+                if (file != null) {
+                    action(delivery.contactReference?.let { "Observer contact · $it ms" } ?: "Mark observer contact") {
+                        showContactFramePicker(activity, file, "Observer contact · Delivery $number",
+                            delivery.contactReference, { ms -> store.contact(number, clip.clip, ms).also { if (it) refresh() } },
+                            allowClear = delivery.contactReference != null)
+                    }
+                }
+            }
         }
         viewport.post { viewport.scrollTo(0, scrollY) }
     }

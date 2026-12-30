@@ -7,7 +7,11 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
+import android.widget.Button
 import android.widget.CheckBox
+import android.widget.Spinner
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -41,6 +45,7 @@ internal class ScoreReview(private val activity: Activity, private val store: Se
         var layout = saved ?: captured
         val correction = session.scoring.edits[session.clips[index].name]?.flight
         var shot = previous ?: Shot(aerial = correction == "Lofted")
+        var directionSet = previous != null && previous.distance > 0
         val content = column()
         val preview = label("", 21, lime, true).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
         val reason = label("")
@@ -69,21 +74,25 @@ internal class ScoreReview(private val activity: Activity, private val store: Se
 
         fun refresh() {
             val outcome = evaluateShot(shot, layout, boundary)
-            preview.text = resultName(outcome)
-            reason.text = outcome.reason
+            preview.text = if (shot.distance > 0 && !directionSet) "Set direction to preview score" else resultName(outcome)
+            reason.text = if (shot.distance > 0 && !directionSet) "" else outcome.reason
             angleBar.progress = normalizeAngle(shot.angle).roundToInt() % 360
             distanceBar.progress = shot.distance.roundToInt()
-            direction.text = "${zones[wheelZone(wheelAngle(angleBar.progress.toDouble(), session.hand))]}  ·  ${angleBar.progress}°"
+            direction.text = if (directionSet) "${cricketRegion(wheelAngle(angleBar.progress.toDouble(), session.hand))}  ·  ${angleBar.progress}°"
+                else "Direction not set · tap the wheel or adjust direction"
             distance.text = "Distance  ·  ${distanceBar.progress} m"
-            plot.bind(boundary, layout, listOf(shot), listOf(outcome.result))
+            val previewShots = if (shot.distance > 0 && !directionSet) emptyList() else listOf(shot)
+            plot.bind(boundary, layout, previewShots, if (previewShots.isEmpty()) emptyList() else listOf(outcome.result))
         }
         plot.onShot = { angle, metres ->
+            directionSet = metres > 0
             shot = shot.copy(angle = (angle.roundToInt() % 360).toDouble(), distance = metres.roundToInt().toDouble())
             refresh()
         }
         val changes = object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar, value: Int, fromUser: Boolean) {
                 if (!fromUser) return
+                if (bar === angleBar) directionSet = true
                 shot = if (bar === angleBar) shot.copy(angle = value.toDouble()) else shot.copy(distance = value.toDouble())
                 refresh()
             }
@@ -124,6 +133,8 @@ internal class ScoreReview(private val activity: Activity, private val store: Se
         }
         content.addView(plot, plotParams())
         content.addView(types)
+        if (session.scoring.edits[session.clips[index].name]?.runs != null)
+            content.addView(label("Saving this path replaces your runs edit with the field result shown above.", 13, lime))
         content.addView(label("Saving sets the flight shown in shot review. Verified match results stay separate.", 13))
         content.addView(wicket)
         content.addView(direction)
@@ -144,7 +155,11 @@ internal class ScoreReview(private val activity: Activity, private val store: Se
             editor.dismiss()
         }
         editor.setOnShowListener {
-            editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener { save(shot) }
+            editor.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (shot.distance > 0 && !directionSet) {
+                    Toast.makeText(activity, "Set a direction on the wheel or direction slider", Toast.LENGTH_LONG).show()
+                } else save(shot)
+            }
             if (previous != null) editor.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener { save(null) }
         }
         show(editor)
@@ -154,30 +169,39 @@ internal class ScoreReview(private val activity: Activity, private val store: Se
         val card = session.scorecard()
         val boundary = session.boundaryMeters ?: DEFAULT_BOUNDARY_METERS
         val content = column()
-        val scored = session.clips.indices.filter { session.shot(it) != null }
-        val shots = scored.map { requireNotNull(session.shot(it)) }
+        val scored = session.clips.indices.filter { session.result(it) != null }
+        val plotted = scored.filter { session.shot(it) != null }
+        val shots = plotted.map { requireNotNull(session.shot(it)) }
         val results = scored.map { requireNotNull(session.result(it)) }
-        val faced = card.scoredBalls - card.wides
+        val wheelResults = plotted.map { requireNotNull(session.result(it)) }
+        val faced = scored.size
         val rate = if (faced == 0) "—" else String.format(Locale.getDefault(), "%.1f", 100.0 * card.runs / faced)
-        val dir = session.clips.firstOrNull()?.parentFile
-        val ledger = dir?.takeIf { it.verificationMode }?.let { MatchLedger.records(it) }
-        val actual = ledger?.let { records -> session.clips.map { records[it.name]?.actual } }
-        content.addView(label("Virtual  ${card.runs}/${card.wickets}  ·  ${card.scoredBalls} scored", 21, lime, true))
+        val entries = if (session.directory?.verificationMode == true) session.matchEntries() else null
+        val pending = session.clips.indices.filter { i ->
+            if (entries != null) entries[i].needsMatchReview()
+            else session.needsNetsReview(i)
+        }.toSet()
+        if (entries != null) content.addView(matchScorebookView(activity, session, entries))
+        val savedTotal = if (card.scoredBalls == 0) "—" else "${card.runs}/${card.wickets}"
+        content.addView(label("Runs  $savedTotal  ·  ${card.scoredBalls} scored", 21, lime, true))
+        val reviews = session.reviews(CalibrationSummary(store))
         if (card.extras > 0) {
             content.addView(label(card.extraSummary, 14, Color.WHITE))
             content.addView(label("${card.runs} bat runs + ${card.extras} extras  ·  ${card.overs} legal overs",14,lime))
         }
-        if (actual != null) {
-            content.addView(label(verifiedSummary(actual.filterNotNull()), 15, Color.WHITE, true))
-            content.addView(label("Extras count deliveries with an extra. Extra runs are unknown.", 13))
-        }
-        content.addView(label("${card.totalBalls} balls  ·  ${card.totalBalls - card.scoredBalls} awaiting review", 15, Color.WHITE))
+        content.addView(label("${card.totalBalls} balls  ·  ${card.totalBalls - card.scoredBalls} without scores", 15, Color.WHITE))
+        if (session.missedCount > 0) content.addView(label("${session.missedCount} missed · excluded from runs and overs",14,lime))
         val estimates = scored.count { session.isEstimated(it) }
         if (estimates > 0) content.addView(label("Estimated results in totals  ·  $estimates. Open a ball to confirm or correct it.", 14, lime))
         val strip = column().apply { setPadding(0, dp(8), 0, dp(6)) }
         content.addView(strip)
+        val next = Button(activity).apply {
+            text = "Next unresolved ball · ${pending.size} left"
+            visibility = if (pending.isEmpty()) View.GONE else View.VISIBLE
+        }
+        content.addView(next)
         val dots = results.count { it == "0" }
-        content.addView(label("Virtual scoring breakdown", 17, Color.WHITE, true))
+        content.addView(label("Scoring breakdown", 17, Color.WHITE, true))
         content.addView(AnalysisBars(activity, listOf(
             "Dots" to dots,
             "1–3" to results.count { it in listOf("1", "2", "3") },
@@ -187,37 +211,52 @@ internal class ScoreReview(private val activity: Activity, private val store: Se
         )))
         content.addView(label("Practice strike rate  $rate   ·   $boundary m ${if (session.boundaryMeters == null) "default" else "boundary"}"))
         content.addView(label("Wagon wheel", 19, Color.WHITE, true))
-        if (shots.isEmpty()) content.addView(label("Choose a clip below, then tap Score ball to plot a shot."))
         val plot = WagonWheelView(activity).apply {
             battingHand = session.hand
-            contentDescription = "Wagon wheel showing ${shots.size} scored balls. ${wheelDirectionDescription(session.hand)}"
-            bind(boundary, session.field, shots, results)
+            showSectorShares = true
+            contentDescription = "Wagon wheel showing ${shots.count { it.distance > 0 }} plotted balls. ${wheelDirectionDescription(session.hand)}"
+            bind(boundary, session.field, shots, wheelResults)
         }
         content.addView(plot, plotParams())
         val ballRows = mutableListOf<View>()
-        content.addView(wheelLegend(activity, plot, results) { selected ->
+        val pendingOnly = CheckBox(activity).apply {
+            text = "Unresolved balls only · ${pending.size}"
+            minimumHeight = dp(48)
+            isEnabled = pending.isNotEmpty()
+        }
+        val count = label("",13).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        fun filterRows() {
             ballRows.forEachIndexed { i, row ->
-                row.visibility = if (selected.includes(session.result(i))) View.VISIBLE else View.GONE
+                row.visibility = if ((!pendingOnly.isChecked || i in pending) && plot.filter.includes(session.result(i)))
+                    View.VISIBLE else View.GONE
             }
-        })
+            count.text = "${ballRows.count { it.visibility == View.VISIBLE }} of ${session.clips.size} balls ${if (wheelResults.isEmpty()) "" else "· includes wheel colour filter"}"
+        }
+        pendingOnly.setOnCheckedChangeListener { _, _ -> filterRows() }
+        if (wheelResults.isNotEmpty()) content.addView(wheelLegend(activity, plot, wheelResults) { filterRows() })
         content.addView(label("The current field is shown. Saved scores use the original field until you rescore the ball.", 13))
-        val reviews = session.reviews(CalibrationSummary(store))
-        content.addView(label("Timing, flight and power", 19, Color.WHITE, true))
-        content.addView(label(reviews.reviewSummary()))
-        content.addView(label("Includes estimates and edits. Missing readings are excluded. Flight corrections apply to the virtual score.", 13))
-        content.addView(WeightTransferView(activity, reviews.mapNotNull { it.transfer }))
+        if (session.clips.isNotEmpty()) content.addView(Button(activity).apply {
+            text = "Inspect saved fields by ball"
+            setOnClickListener { inspectField(session, boundary) }
+        })
+        val battingReviews = reviews.filterIndexed { i, _ -> session.call(i) != BallCall.WIDE }
+        content.addView(practiceTechniqueCards(activity, battingReviews),
+            LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(12), 0, dp(12)) })
         content.addView(label("Ball by ball", 19, Color.WHITE, true))
+        content.addView(pendingOnly)
+        content.addView(count)
         val builder = AlertDialog.Builder(activity)
             .setTitle("Session scorecard")
             .setView(scroll(content))
             .setPositiveButton("Close", null)
             .setNeutralButton("Edit field", null)
         val summary = builder.create()
-        bindStrip(strip, session, actual) { index -> summary.dismiss(); play(index) }
+        next.setOnClickListener { pending.firstOrNull()?.let { summary.dismiss(); play(it) } }
+        bindStrip(strip, session, entries) { index -> summary.dismiss(); play(index) }
         summary.setOnShowListener {
             summary.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                 editField(activity, boundary, session.field, session.hand) { positions ->
-                    if (store.saveField(session, positions)) plot.bind(boundary, session.field, shots, results)
+                    if (store.saveField(session, positions)) plot.bind(boundary, session.field, shots, wheelResults)
                     else writeError()
                 }
             }
@@ -237,24 +276,78 @@ internal class ScoreReview(private val activity: Activity, private val store: Se
             val icon = if (session.clips[index].isFile) "▶" else "•"
             val result = listOfNotNull(session.call(index)?.let { "${it.label} +1" }, outcome?.let { resultName(it) })
                 .joinToString(" · ").ifEmpty { "Awaiting review" }
-            row.addView(label("$icon   Ball ${index + 1}  ·  Virtual · $result", 15, lime, true))
-            if (actual != null) row.addView(label("Match · ${matchOutcomes[actual[index]] ?: "Unverified"}", 14, Color.WHITE, true))
-            row.addView(label(reviews[index].summary,14,Color.WHITE))
+            row.addView(label("$icon   Ball ${index + 1}  ·  $result", 15, lime, true))
+            if (entries != null) {
+                val record = entries[index]
+                row.addView(label("Match · ${record?.actualLabel ?: "Unverified"}" +
+                    if (record?.actual != null && record.needsMatchReview()) " · Check details" else "", 14, Color.WHITE, true))
+            }
+            if (session.call(index) != BallCall.WIDE) row.addView(label(reviews[index].summary,14,Color.WHITE))
+            if (session.call(index) != BallCall.WIDE && (shot?.distance ?: 0.0) <= 0.0)
+                row.addView(label("Direction not plotted · tap to review", 13, lime))
             if (shot != null && outcome != null) {
-                row.addView(label("Virtual · ${if (shot.aerial) "Aerial" else "Ground"}  ·  ${normalizeAngle(shot.angle).roundToInt() % 360}°  ·  ${shot.distance.roundToInt()} m", 14, Color.WHITE))
+                val direction = if (shot.distance > 0) "${cricketRegion(wheelAngle(shot.angle, session.hand))} · ${normalizeAngle(shot.angle).roundToInt() % 360}° · " else ""
+                row.addView(label("${if (shot.aerial) "Lofted" else "Grounded"} · $direction${shot.distance.roundToInt()} m", 14, Color.WHITE))
                 val source = if (session.isEstimated(index)) "Estimated" else "Reviewed"
                 row.addView(label("$source  ·  ${outcome.reason}", 13))
             }
             ballRows.add(row)
             content.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         }
+        filterRows()
         show(summary)
     }
 
-    private fun bindStrip(container: LinearLayout, session: PracticeSession, actual: List<String?>?, play: (Int) -> Unit) {
-        val count = session.clips.size
-        if (count == 0) return
-        val last = (count - 1) / 6
+    private fun inspectField(session: PracticeSession, boundary: Int) {
+        val content = column()
+        val picker = Spinner(activity).apply {
+            contentDescription = "Choose a ball to inspect"
+            minimumHeight = dp(48)
+            adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item,
+                session.clips.indices.map { "Ball ${it+1} · ${session.displayResult(it) ?: "unscored"}" })
+        }
+        content.addView(picker)
+        val useCapture = CheckBox(activity).apply { text = "Show field at capture"; minimumHeight = dp(48) }
+        content.addView(useCapture)
+        val status = label("", 15, lime, true)
+        val field = WagonWheelView(activity).apply { battingHand = session.hand }
+        val list = label("")
+        content.addView(status)
+        content.addView(field, plotParams())
+        content.addView(list)
+        fun draw(index: Int) {
+            if (index !in session.clips.indices) return
+            val saved = session.shotField(index)
+            val original = session.deliveryField(index)
+            useCapture.visibility = if (saved != null && saved != original) View.VISIBLE else View.GONE
+            val captured = saved == null || useCapture.isChecked && saved != original
+            val layout = if (captured) original else requireNotNull(saved)
+            val shot = session.shot(index)
+            status.text = (if (captured) "Capture field" else "Saved scoring field") +
+                " · ${layout.size} fielders" + if (layout == session.field) " · Same as current" else ""
+            field.bind(boundary,layout,listOfNotNull(shot),listOfNotNull(session.result(index)))
+            field.contentDescription = "Ball ${index+1}. ${status.text}. ${wheelDirectionDescription(session.hand)}"
+            list.text = layout.mapIndexed { i, position ->
+                "${i+1} · ${cricketRegion(wheelAngle(position.angle,session.hand))} · ${normalizeAngle(position.angle).roundToInt()%360}° · ${position.distance.roundToInt()} m"
+            }.joinToString("\n")
+        }
+        picker.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                useCapture.isChecked = false
+                draw(position)
+            }
+            override fun onNothingSelected(parent: AdapterView<*>?) {}
+        }
+        useCapture.setOnCheckedChangeListener { _, _ -> draw(picker.selectedItemPosition) }
+        draw(0)
+        AlertDialog.Builder(activity).setTitle("Saved fields").setView(scroll(content))
+            .setPositiveButton("Close",null).show()
+    }
+
+    private fun bindStrip(container: LinearLayout, session: PracticeSession, entries: List<MatchEntry?>?, play: (Int) -> Unit) {
+        val pages = session.overPages(entries)
+        if (pages.isEmpty()) return
+        val last = pages.lastIndex
         var page = last
         val header = LinearLayout(activity).apply { gravity = Gravity.CENTER_VERTICAL }
         val earlier = label("‹", 26, lime, true)
@@ -270,22 +363,23 @@ internal class ScoreReview(private val activity: Activity, private val store: Se
         val cells = LinearLayout(activity)
         val scroller = HorizontalScrollView(activity).apply { addView(cells); isFillViewport = true }
         container.addView(scroller)
-        container.addView(label(if (actual == null) "Tap a ball to review · ~ estimate · — unscored"
+        container.addView(label(if (entries == null) "Tap a ball to review · ~ estimate · — unscored"
             else "V virtual · M verified match · ~ estimate · — pending", 13))
+        if (entries?.any { it?.legal == null } == true)
+            container.addView(label("Provisional overs · pending match calls count as legal until verified.", 13))
         fun render() {
-            val start = page * 6
-            val end = minOf(start + 6, count)
-            range.text = "Balls ${start+1}–$end of $count"
+            val indices = pages[page]
+            range.text = "Over ${page+1} of ${pages.size}\nBalls ${indices.first()+1}–${indices.last()+1}"
             earlier.isEnabled = page > 0
             later.isEnabled = page < last
             for (arrow in listOf(earlier, later)) arrow.alpha = if (arrow.isEnabled) 1f else .3f
             cells.removeAllViews()
             scroller.scrollTo(0,0)
-            for (index in start until end) {
+            for (index in indices) {
                 val result = session.displayResult(index)
                 val estimate = session.isEstimated(index)
                 val virtual = (if (estimate) "~" else "") + (result ?: "—")
-                val text = if (actual == null) virtual else "V $virtual\nM ${actual[index] ?: "—"}"
+                val text = if (entries == null) virtual else "V $virtual\nM ${entries[index]?.actualShort ?: "—"}"
                 val cell = label("${index+1}\n$text", 14, if (result == null) muted else lime, true).apply {
                     gravity = Gravity.CENTER
                     minWidth = dp(48)
@@ -293,15 +387,15 @@ internal class ScoreReview(private val activity: Activity, private val store: Se
                     background = GradientDrawable().apply { setColor(ink); cornerRadius = dp(8).toFloat() }
                     contentDescription = "Ball ${index+1}, virtual ${if (estimate) "estimate" else "score"} " +
                         (result?.let { matchOutcomes[it] ?: it } ?: "pending") +
-                        (if (actual == null) "" else ", match ${matchOutcomes[actual[index]] ?: "unverified"}")
+                        (if (entries == null) "" else ", match ${entries[index]?.actualLabel ?: "unverified"}")
                     isFocusable = true
                     setOnClickListener { play(index) }
                 }
                 cells.addView(cell, LinearLayout.LayoutParams(-2,-2,1f).apply { marginEnd = dp(3) })
             }
         }
-        earlier.contentDescription = "Previous six balls"
-        later.contentDescription = "Next six balls"
+        earlier.contentDescription = "Previous over"
+        later.contentDescription = "Next over"
         earlier.gravity = Gravity.CENTER
         later.gravity = Gravity.CENTER
         earlier.isFocusable = true

@@ -28,6 +28,7 @@ internal fun encodeHighlights(
     destination: File, clips: List<Highlight>, checkpoint: () -> Unit, progress: (Int,Int) -> Unit
 ) {
     require(clips.isNotEmpty())
+    val range = wheelReach(clips.maxOf { it.boundary }, clips.mapNotNull { it.shot })
     val mime = MediaFormat.MIMETYPE_VIDEO_AVC
     val format = MediaFormat.createVideoFormat(mime, REEL_W, REEL_H).apply {
         setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
@@ -58,7 +59,7 @@ internal fun encodeHighlights(
                         if (length > 0) report((time * 80 / length).toInt().coerceIn(0, 80))
                     }
                     offset += clock.cardStart(duration)
-                    val card = HighlightsCard(clip, index + 1, clips.size)
+                    val card = HighlightsCard(clip, index + 1, clips.size, range)
                     for (frame in 0 until CARD_FRAMES) {
                         checkpoint()
                         pixels.card(card, frame)

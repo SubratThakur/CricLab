@@ -21,6 +21,13 @@ fun main() {
     val shot = checkNotNull(estimate.shot) { estimate }
     check(shot.aerial && shot.angle in 10.0..16.0 && shot.distance in 49.0..56.0) { shot }
     check(estimate.contactMs == 3000L && estimate.confidence in 0.58f..0.95f)
+    // A nearly perfect overlap one frame early is weaker evidence than
+    // the coherent change in ball velocity beside the blade.
+    val approach = (-3..-1).map { i -> point(i * 33L, -.15 * i, .22 + i * .03) }
+    val nearMiss = listOf(approach.last(), point(0, -.10, .22), point(33, -.25, .31))
+    val refined = analyze(approach + loft, nearMiss)
+    check(refined.contactMs == 3000L && refined.shot == shot) { refined }
+    check(analyze(loft, nearMiss.map { if (it.timeMs == 3000L) it else it.copy(confidence = .1f) }).shot == null)
     val mirror = checkNotNull(analyze(track(22.0, -5.0, 14.0, .22)).shot)
     check(mirror.angle == 360 - shot.angle && mirror.distance == shot.distance)
     val roll = track(20.0, 0.0, 0.0, .035)
@@ -94,6 +101,37 @@ fun main() {
     check(review(pad.copy(bat = swing)).reason == pad.reason)
     check(review(estimate) == estimate && review(nick) == nick)
     check("LBW" !in review(analyze(pass, emptyList())).reason)
+    // A coherent sideways exit can support a side hint even without a flight fit.
+    val across = ClipAnalysis(ball = deflect(.14, .01), bat = swing, frameAspect = 360f / 640,
+        technique = TechniqueReport(null, "", null, null, null, null, "", "", 3000L, 0))
+    check(outgoingSide(across, guide, BattingHand.RIGHT) == "Off side")
+    check(bladeTurn(across, guide, BattingHand.RIGHT)?.timeMs == 3000L)
+    check(bladeTurn(across.copy(ball = pass), guide, BattingHand.RIGHT) == null)
+    check(outgoingSide(across, guide, BattingHand.LEFT) == "Leg side")
+    check(outgoingSide(across, null, BattingHand.RIGHT) == null)
+    val pose = PoseFrame(3000L, List(17) { joint ->
+        Joint(if (joint == 15) .44f else if (joint == 16) .56f else .5f,
+            when (joint) {
+                5,6 -> .45f
+                11,12 -> .55f
+                else -> .70f
+            }, .9f)
+    })
+    check(outgoingSide(across.copy(poses = listOf(pose)), null, BattingHand.RIGHT) == "Off side")
+    val partial = listOf(-30L,0L,30L).map { dt ->
+        pose.copy(timeMs = 3000L+dt, joints = pose.joints.mapIndexed { i, j ->
+            if (i == 16) j.copy(confidence = .1f) else j })
+    }
+    check(outgoingSide(across.copy(poses = partial), null, BattingHand.RIGHT) == "Off side")
+    check(outgoingSide(across.copy(poses = partial.take(2)), null, BattingHand.RIGHT) == null)
+    check(outgoingSide(across.copy(poses = partial, ball = pass), null, BattingHand.RIGHT) == null)
+    check(outgoingSide(across.copy(ball = pass), guide, BattingHand.RIGHT) == null)
+    check(outgoingSide(across.copy(ball = across.ball.take(5)), guide, BattingHand.RIGHT) == null)
+    check(outgoingSide(across.copy(deflectionMs = 3000L), guide, BattingHand.RIGHT) == null)
+    check(outgoingSide(across.copy(bat = emptyList()), guide, BattingHand.RIGHT) == null)
+    check(outgoingSide(across.copy(shot = shot), guide, BattingHand.RIGHT) == null)
+    check(outgoingSide(across.copy(contactMs = 3300L), guide, BattingHand.RIGHT) == null)
+    check(outgoingSide(across.copy(ball = across.ball.map { it.copy(confidence = .2f) }), guide, BattingHand.RIGHT) == null)
     check("LBW" !in review(analyze(deflect(.0, -.07), emptyList())).reason)
     println("PASS: calibrated ground and aerial tracks, field direction, range and uncertain motion")
 }

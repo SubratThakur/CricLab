@@ -36,7 +36,7 @@ internal class Highlights(private val activity: Activity) {
         }
         picker = AlertDialog.Builder(activity)
             .setTitle("Highlights · silent MP4\nOldest first · shot then wheel")
-            .setMultiChoiceItems(clips.map { it.label }.toTypedArray(), selected) { _, i, value ->
+            .setMultiChoiceItems(clips.map { it.selectionLabel(sessions.size > 1) }.toTypedArray(), selected) { _, i, value ->
                 selected[i] = value
                 refresh()
             }

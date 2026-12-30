@@ -97,7 +97,9 @@ internal data class CricketPoseFeatures(
 )
 
 /** COCO x/y pairs in image-height units, centered at the hips and scaled by torso length. */
-internal fun cricketPoseFeatures(frame: PoseFrame, aspect: Float): CricketPoseFeatures? {
+internal fun cricketPoseFeatures(
+    frame: PoseFrame, aspect: Float, allowDistantSwing: Boolean = false
+): CricketPoseFeatures? {
     val joints = frame.joints
     if (joints.size != JOINT_COUNT || aspect !in .025f..40f) return null
     val leftShoulder = joints[5]
@@ -113,7 +115,10 @@ internal fun cricketPoseFeatures(frame: PoseFrame, aspect: Float): CricketPoseFe
     val shoulderX = (leftShoulder.x.toDouble() + rightShoulder.x) * aspect / 2
     val shoulderY = (leftShoulder.y.toDouble() + rightShoulder.y) / 2
     val torso = hypot(shoulderX - hipX, shoulderY - hipY)
-    if (torso < MIN_TORSO_LENGTH) return null
+    // Keep the trained model's original input gate. Only the temporal swing
+    // estimator can opt into distant subjects with reliable body landmarks.
+    if (torso < MIN_TORSO_LENGTH && (!allowDistantSwing || torso < .035 ||
+            listOf(5, 6, 11, 12).any { joints[it].confidence < .25f })) return null
 
     val features = DoubleArray(FEATURE_COUNT)
     for ((index, joint) in joints.withIndex()) {
